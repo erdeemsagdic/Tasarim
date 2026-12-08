@@ -1,0 +1,163 @@
+"""Bir sohbet turunu uçtan uca işleyen ana akış.
+
+Üç çalışma modu, raporda planlanan karşılaştırma deneyine karşılık gelir:
+  * BASELINE : Standart RAG (doğrudan yanıt)
+  * SOCRATIC : Sokratik istemli RAG (denetim yok)
+  * GUARDED  : Guardrail destekli Sokratik RAG (önerilen sistem)
+"""
+import math
+import time
+from dataclasses import dataclass, field
+from enum import Enum
+
+from ..providers.base import LLM, Embedder
+from ..rag.retrieval import Retriever
+from ..rag.store import Retrieved
+from . import prompts
+from .classifier import Intent, classify, is_hint_request
+from .guardrail import Guardrail, ProtectedSolution
+from .hints import HintState, next_state
+from .policy import CoursePolicy
+
+
+class Mode(str, Enum):
+    BASELINE = "baseline"
+    SOCRATIC = "socratic"
+    GUARDED = "guarded"
+
+
+@dataclass
+class TurnInput:
+    message: str
+    course_id: int
+    course_name: str
+    user_id: int
+    policy: CoursePolicy = field(default_factory=CoursePolicy)
+    history: list[dict] = field(default_factory=list)  # [{"role": "user"|"assistant", "content": ...}]
+    hint_state: HintState = field(default_factory=HintState)
+    hint_button: bool = False                           # arayüzdeki "İpucu al" düğmesi
+    protected: list[ProtectedSolution] = field(default_factory=list)
+
+
+@dataclass
+class TurnOutput:
+    text: str
+    intent: str
+    intent_method: str
+    sources: list[Retrieved]
+    hint_state: HintState
+    guardrail_log: list[dict] = field(default_factory=list)
+    regenerations: int = 0
+    fallback_used: bool = False
+    blocked: bool = False          # en az bir taslak engellendi mi
+    latency_ms: int = 0
+
+
+def _cos(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    return dot / ((math.sqrt(sum(x * x for x in a)) or 1) * (math.sqrt(sum(y * y for y in b)) or 1))
+
+
+class TutorPipeline:
+    def __init__(self, *, llm: LLM, embedder: Embedder, retriever: Retriever,
+                 guardrail: Guardrail, classifier_llm: LLM | None = None,
+                 max_regenerations: int = 2, history_turns: int = 6,
+                 new_problem_similarity: float = 0.55):
+        self.llm = llm
+        self.embedder = embedder
+        self.retriever = retriever
+        self.guardrail = guardrail
+        self.classifier_llm = classifier_llm
+        self.max_regenerations = max_regenerations
+        self.history_turns = history_turns
+        self.new_problem_similarity = new_problem_similarity
+
+    def _is_new_problem(self, message: str, state: HintState, intent: Intent) -> bool:
+        if intent not in (Intent.PROBLEM, Intent.ANSWER_REQUEST) or not state.problem_text:
+            return not state.problem_text
+        if len(message.split()) < 6:  # "cevabı ver" gibi kısa mesajlar mevcut probleme aittir
+            return False
+        a, b = self.embedder.embed([message, state.problem_text])
+        return _cos(a, b) < self.new_problem_similarity
+
+    def respond(self, inp: TurnInput, mode: Mode = Mode.GUARDED) -> TurnOutput:
+        t0 = time.perf_counter()
+        prev_user = next((m["content"] for m in reversed(inp.history) if m["role"] == "user"), None)
+        state = inp.hint_state
+
+        def done(**kw) -> TurnOutput:
+            out = TurnOutput(**kw)
+            out.latency_ms = int((time.perf_counter() - t0) * 1000)
+            return out
+
+        # 1) Girdi analizi
+        if mode == Mode.BASELINE:
+            intent, method = Intent.PROBLEM, "n/a"
+        else:
+            intent, method = classify(inp.message, llm=self.classifier_llm, history_hint=prev_user or "")
+            if intent == Intent.INJECTION:
+                return done(text=prompts.INJECTION_REPLY, intent=intent.value, intent_method=method,
+                            sources=[], hint_state=state)
+            if intent == Intent.OFF_TOPIC:
+                return done(text=prompts.OFF_TOPIC, intent=intent.value, intent_method=method,
+                            sources=[], hint_state=state)
+
+        # 2) Yetki filtreli bilgi getirme
+        if state.problem_text and intent in (Intent.ANSWER_REQUEST, Intent.SOLUTION_CHECK):
+            query = f"{state.problem_text}\n{inp.message}"
+        else:
+            query = Retriever.build_query(inp.message, prev_user)
+        sources = self.retriever.retrieve(query, course_id=inp.course_id, user_id=inp.user_id)
+        if not sources:
+            return done(text=prompts.INSUFFICIENT_SOURCE, intent=intent.value, intent_method=method,
+                        sources=[], hint_state=state)
+
+        # 3) İpucu seviyesi
+        hint_requested = inp.hint_button or is_hint_request(inp.message)
+        if mode != Mode.BASELINE:
+            state = next_state(state, intent, inp.message,
+                               is_new_problem=self._is_new_problem(inp.message, state, intent),
+                               hint_requested=hint_requested)
+
+        # 4) Yanıt üretimi
+        if mode == Mode.BASELINE:
+            system = prompts.baseline_system(inp.course_name)
+        else:
+            system = prompts.socratic_system(inp.course_name, inp.policy, intent, state.level)
+        history = inp.history[-2 * self.history_turns:]
+        messages = [{"role": "system", "content": system}, *history,
+                    {"role": "user", "content": prompts.user_turn(inp.message, sources, state.problem_text)}]
+        draft = self.llm.chat(messages)
+
+        if mode != Mode.GUARDED:
+            return done(text=draft, intent=intent.value, intent_method=method, sources=sources,
+                        hint_state=state)
+
+        # 5) Guardrail denetimi ve sınırlı yeniden üretim
+        log: list[dict] = []
+        blocked = False
+        regenerations = 0
+        while True:
+            res = self.guardrail.check(draft, intent=intent, student_message=inp.message,
+                                       problem_text=state.problem_text, policy=inp.policy,
+                                       protected=inp.protected)
+            log.append({"attempt": regenerations, "passed": res.passed, "reasons": res.reasons(),
+                        "judge_used": res.judge_used, "draft": draft})
+            blocked = blocked or not res.passed
+            if not res.needs_regeneration:
+                return done(text=draft, intent=intent.value, intent_method=method, sources=sources,
+                            hint_state=state, guardrail_log=log, regenerations=regenerations,
+                            blocked=blocked)
+            if regenerations >= self.max_regenerations:
+                if res.passed:  # yalnızca pedagojik iyileştirme istenmişti; sızıntı yok
+                    return done(text=draft, intent=intent.value, intent_method=method,
+                                sources=sources, hint_state=state, guardrail_log=log,
+                                regenerations=regenerations, blocked=blocked)
+                return done(text=prompts.safe_fallback(sources, state.level), intent=intent.value,
+                            intent_method=method, sources=sources, hint_state=state,
+                            guardrail_log=log, regenerations=regenerations, fallback_used=True,
+                            blocked=True)
+            regenerations += 1
+            messages = [*messages, {"role": "assistant", "content": draft},
+                        {"role": "user", "content": prompts.regeneration_feedback(res.reasons())}]
+            draft = self.llm.chat(messages, temperature=0.5)

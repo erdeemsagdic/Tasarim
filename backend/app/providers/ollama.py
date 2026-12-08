@@ -1,0 +1,57 @@
+"""Ollama HTTP API istemcileri (yerel, ücretsiz model çalıştırma)."""
+import httpx
+
+from .base import ProviderError
+
+
+class OllamaLLM:
+    def __init__(self, base_url: str, model: str, *, temperature: float = 0.3,
+                 num_ctx: int = 4096, max_tokens: int = 512, timeout: float = 180.0):
+        self.base_url = base_url.rstrip("/")
+        self.name = model
+        self.temperature = temperature
+        self.num_ctx = num_ctx
+        self.max_tokens = max_tokens
+        self._client = httpx.Client(timeout=timeout)
+
+    def chat(self, messages, *, temperature=None, json_mode=False, max_tokens=None) -> str:
+        payload = {
+            "model": self.name,
+            "messages": messages,
+            "stream": False,
+            "keep_alive": "30m",
+            "options": {
+                "temperature": self.temperature if temperature is None else temperature,
+                "num_ctx": self.num_ctx,
+                "num_predict": max_tokens or self.max_tokens,
+            },
+        }
+        if json_mode:
+            payload["format"] = "json"
+        try:
+            r = self._client.post(f"{self.base_url}/api/chat", json=payload)
+            r.raise_for_status()
+            return r.json()["message"]["content"]
+        except (httpx.HTTPError, KeyError, ValueError) as e:
+            raise ProviderError(f"Dil modeline ulaşılamadı ({self.name}): {e}") from e
+
+
+class OllamaEmbedder:
+    def __init__(self, base_url: str, model: str, *, timeout: float = 180.0, batch_size: int = 16):
+        self.base_url = base_url.rstrip("/")
+        self.name = model
+        self.batch_size = batch_size
+        self._client = httpx.Client(timeout=timeout)
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        out: list[list[float]] = []
+        for i in range(0, len(texts), self.batch_size):
+            batch = texts[i:i + self.batch_size]
+            try:
+                r = self._client.post(f"{self.base_url}/api/embed",
+                                      json={"model": self.name, "input": batch, "keep_alive": "30m"})
+                r.raise_for_status()
+                out.extend(r.json()["embeddings"])
+            except (httpx.HTTPError, KeyError, ValueError) as e:
+                raise ProviderError(f"Embedding modeline ulaşılamadı ({self.name}): {e}") from e
+        return out
