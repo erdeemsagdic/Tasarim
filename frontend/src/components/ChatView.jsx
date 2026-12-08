@@ -26,16 +26,23 @@ function MessageBody({ text }) {
   )
 }
 
-function Sources({ sources }) {
+function Sources({ sources: all }) {
   const [open, setOpen] = useState(null)
-  if (!sources?.length) return null
+  if (!all?.length) return null
+  // Aynı dosyanın aynı sayfasından gelen parçaları tek etikette göster
+  const sources = []
+  all.forEach((s, i) => {
+    const prev = sources.find(x => x.file_name === s.file_name && x.page === s.page)
+    if (prev) { prev.excerpt += ' … ' + s.excerpt; prev.ks.push(i + 1) }
+    else sources.push({ ...s, ks: [i + 1] })
+  })
   return (
     <div className="mt-2">
       <div className="flex flex-wrap gap-1.5">
         {sources.map((s, i) => (
           <button key={i} onClick={() => setOpen(open === i ? null : i)}
             className={`text-xs px-2 py-1 rounded-md border cursor-pointer ${open === i ? 'border-blue-400 bg-blue-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
-            <span className="text-blue-600 font-semibold mr-1">K{i + 1}</span>{s.file_name} · s. {s.page}
+            <span className="text-blue-600 font-semibold mr-1">{s.ks.map(k => `K${k}`).join(', ')}</span>{s.file_name} · s. {s.page}
           </button>
         ))}
       </div>

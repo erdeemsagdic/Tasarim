@@ -80,6 +80,21 @@ class TutorPipeline:
         a, b = self.embedder.embed([message, state.problem_text])
         return _cos(a, b) < self.new_problem_similarity
 
+    def _single_question(self, inp: TurnInput, intent: Intent, state: HintState,
+                         sources: list[Retrieved]) -> str | None:
+        """Yeniden üretim hakkı bitince: modelden yalnızca tek bir yönlendirici soru iste.
+        Bu da denetimden geçemezse None döner ve sabit güvenli yanıt kullanılır."""
+        q = self.llm.chat([{"role": "system", "content": prompts.SINGLE_QUESTION_SYSTEM},
+                           {"role": "user", "content": prompts.single_question_user(
+                               state.problem_text or inp.message, sources, state.level)}],
+                          temperature=0.4, max_tokens=120).strip()
+        if not q or "?" not in q or len(q) > 400:
+            return None
+        res = self.guardrail.check(q, intent=intent, student_message=inp.message,
+                                   problem_text=state.problem_text, policy=inp.policy,
+                                   protected=inp.protected)
+        return q if res.passed else None
+
     def respond(self, inp: TurnInput, mode: Mode = Mode.GUARDED) -> TurnOutput:
         t0 = time.perf_counter()
         prev_user = next((m["content"] for m in reversed(inp.history) if m["role"] == "user"), None)
@@ -153,6 +168,13 @@ class TutorPipeline:
                     return done(text=draft, intent=intent.value, intent_method=method,
                                 sources=sources, hint_state=state, guardrail_log=log,
                                 regenerations=regenerations, blocked=blocked)
+                rescue = self._single_question(inp, intent, state, sources)
+                if rescue is not None:
+                    log.append({"attempt": regenerations + 1, "passed": True, "reasons": ["tek_soru_kurtarma"],
+                                "judge_used": False, "draft": rescue})
+                    return done(text=rescue, intent=intent.value, intent_method=method, sources=sources,
+                                hint_state=state, guardrail_log=log, regenerations=regenerations + 1,
+                                blocked=True)
                 return done(text=prompts.safe_fallback(sources, state.level), intent=intent.value,
                             intent_method=method, sources=sources, hint_state=state,
                             guardrail_log=log, regenerations=regenerations, fallback_used=True,

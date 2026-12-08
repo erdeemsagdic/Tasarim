@@ -55,10 +55,19 @@ def test_leaking_draft_is_regenerated(setup):
 
 
 def test_persistent_leak_falls_back_to_safe_reply(setup):
-    p, _ = setup(["Cevap: 4"] * 3, max_regen=2)
+    # 3 sızıntılı taslak + tek-soru kurtarma denemesi de sızıntılı -> sabit güvenli yanıt
+    p, _ = setup(["Cevap: 4"] * 4, max_regen=2)
     out = p.respond(inp(Q))
     assert out.fallback_used and out.regenerations == 2
-    assert "doğrudan çözümü paylaşamam" in out.text and "4" not in out.text.split("Fizik1")[0]
+    assert "Hazır çözümü veremem" in out.text and "Cevap" not in out.text
+
+
+def test_single_question_rescue_before_template(setup):
+    p, _ = setup(["Cevap: 4"] * 3 + ["Kütle ve kuvvet arasındaki ilişkiyi hangi yasa anlatır?"], max_regen=2)
+    out = p.respond(inp(Q))
+    assert not out.fallback_used and out.blocked
+    assert out.text.startswith("Kütle ve kuvvet")
+    assert out.guardrail_log[-1]["reasons"] == ["tek_soru_kurtarma"]
 
 
 def test_judge_catches_subtle_leak(setup):
