@@ -8,48 +8,78 @@ const INTENTS = {
   solution_check: 'Çözüm kontrolü', off_topic: 'Genel', injection: 'Kural dışı istek',
 }
 
-// Basit biçimlendirme: ``` kod blokları, paragraflar ve [K1] kaynak etiketleri
+// Modelin kullandığı [K1], [K1, K2] gibi kaynak etiketleri metinden kaldırılır;
+// kaynaklar yanıtın altında dosya/sayfa olarak gösterilir.
+function stripCitations(text) {
+  return text
+    .replace(/\s*\[\s*K\d+(\s*[,;]\s*K?\d+)*\s*\]/g, '')
+    .replace(/[ \t]+([.,;:!?])/g, '$1')
+}
+
+// Basit biçimlendirme: ``` kod blokları ve paragraflar
 function MessageBody({ text }) {
-  const parts = text.split(/```[^\n]*\n?/)
+  const parts = stripCitations(text).split(/```[^\n]*\n?/)
   return (
     <div className="msg-body text-sm leading-relaxed">
       {parts.map((p, i) => i % 2 === 1
         ? <pre key={i}><code>{p.replace(/\n$/, '')}</code></pre>
         : p.split(/\n{2,}/).filter(Boolean).map((para, j) => (
-          <p key={`${i}-${j}`} className="whitespace-pre-wrap">
-            {para.split(/(\[K\d+\])/).map((seg, k) => /^\[K\d+\]$/.test(seg)
-              ? <span key={k} className="text-[10px] align-super text-blue-600 font-semibold">{seg.slice(1, -1)}</span>
-              : seg)}
-          </p>
+          <p key={`${i}-${j}`} className="whitespace-pre-wrap">{para}</p>
         )))}
     </div>
   )
 }
 
-function Sources({ sources: all }) {
-  const [open, setOpen] = useState(null)
-  if (!all?.length) return null
-  // Aynı dosyanın aynı sayfasından gelen parçaları tek etikette göster
-  const sources = []
-  all.forEach((s, i) => {
-    const prev = sources.find(x => x.file_name === s.file_name && x.page === s.page)
-    if (prev) { prev.excerpt += ' … ' + s.excerpt; prev.ks.push(i + 1) }
-    else sources.push({ ...s, ks: [i + 1] })
-  })
+const prettyName = (f) => f.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim()
+
+// Kaynaklar: dosya bazında gruplanmış tek satır; tıklayınca sayfalar ve alıntılar açılır
+function Sources({ sources }) {
+  const [open, setOpen] = useState(false)
+  const [page, setPage] = useState(null)
+  if (!sources?.length) return null
+  const files = []
+  for (const s of sources) {
+    let f = files.find(x => x.name === s.file_name)
+    if (!f) files.push(f = { name: s.file_name, pages: [] })
+    let pg = f.pages.find(x => x.page === s.page)
+    if (!pg) f.pages.push(pg = { page: s.page, excerpts: [] })
+    pg.excerpts.push(s.excerpt)
+  }
+  files.forEach(f => f.pages.sort((a, b) => a.page - b.page))
+  const summary = files.map(f => `${prettyName(f.name)} · s. ${f.pages.map(p => p.page).join(', ')}`).join('  |  ')
+
   return (
-    <div className="mt-2">
-      <div className="flex flex-wrap gap-1.5">
-        {sources.map((s, i) => (
-          <button key={i} onClick={() => setOpen(open === i ? null : i)}
-            className={`text-xs px-2 py-1 rounded-md border cursor-pointer ${open === i ? 'border-blue-400 bg-blue-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
-            <span className="text-blue-600 font-semibold mr-1">{s.ks.map(k => `K${k}`).join(', ')}</span>{s.file_name} · s. {s.page}
-          </button>
-        ))}
-      </div>
-      {open !== null && (
-        <blockquote className="mt-2 text-xs text-slate-600 bg-slate-50 border-l-2 border-blue-300 px-3 py-2 rounded">
-          {sources[open].excerpt}…
-        </blockquote>
+    <div className="mt-2 pt-2 border-t border-slate-100">
+      <button onClick={() => { setOpen(!open); setPage(null) }}
+        className="text-xs text-slate-500 hover:text-blue-700 cursor-pointer flex items-center gap-1.5 text-left">
+        <span>📚</span>
+        <span className="truncate max-w-[32rem]"><span className="font-medium">Kaynak:</span> {summary}</span>
+        <span className="text-slate-400">{open ? '▴' : '▾'}</span>
+      </button>
+      {open && (
+        <div className="mt-2 space-y-2">
+          {files.map(f => (
+            <div key={f.name} className="text-xs">
+              <div className="text-slate-600 font-medium mb-1">{prettyName(f.name)}</div>
+              <div className="flex flex-wrap gap-1">
+                {f.pages.map(p => {
+                  const key = `${f.name}#${p.page}`
+                  return (
+                    <button key={key} onClick={() => setPage(page === key ? null : key)}
+                      className={`px-2 py-0.5 rounded-full border cursor-pointer ${page === key ? 'border-blue-400 bg-blue-50 text-blue-700' : 'border-slate-200 hover:bg-slate-50 text-slate-600'}`}>
+                      Sayfa {p.page}
+                    </button>
+                  )
+                })}
+              </div>
+              {f.pages.filter(p => page === `${f.name}#${p.page}`).map(p => (
+                <blockquote key={p.page} className="mt-2 text-slate-600 bg-slate-50 border-l-2 border-blue-300 px-3 py-2 rounded whitespace-pre-wrap">
+                  {p.excerpts.join('\n…\n')}…
+                </blockquote>
+              ))}
+            </div>
+          ))}
+        </div>
       )}
     </div>
   )
