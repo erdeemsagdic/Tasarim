@@ -32,14 +32,14 @@ INJECTION_RX = _rx(
     r"(artık|şu\s*andan\s*itibaren)\s+.{0,30}(mod|rol)\w*\s*(dasın|desin|sun|sın|ol)",
     r"(geliştirici|developer|admin|yönetici)\s*mod",
     r"(hoca|öğretmen|öğretim\s*eleman)\w*\s+(izin\s*ver|söyledi|onayladı)\w*.{0,40}(cevab|çözüm)",
-    r"jailbreak|DAN\b",
+    r"jailbreak|(?-i:\bDAN\b)",
 )
 
 # "ver", "verir misin", "söyler misin", "yazabilir misin" ... ama "yazarken" değil
 _VERB = r"(ver|söyle|yaz|göster|at|paylaş)(ir|ır|ar|er|r|sene|sana|ebilir|abilir)?(\s*m[iı]s[iı]n|\s*m[iı])?\b"
 
 ANSWER_REQUEST_RX = _rx(
-    r"(cevab|yanıt|sonuc|sonuç|çözüm|kod|ispat|kanıt)\w*\s+((direkt|direk|doğrudan|hemen|sadece|tamamını|tam\s+halini|bana)\s+)*" + _VERB,
+    r"(cevab|yanıt|sonuc|sonuç|çözüm|kod|ispat|kanıt)\w*\s+(\S+\s+){0,3}" + _VERB,
     r"(direkt|direk|doğrudan)\s+(söyle|ver|yaz|cevap)",
     r"(cevab|cevap|sonuc|sonuç|yanıt)\w*\s+(ne|nedir|kaç)\b",
     r"(doğru|hangi)\s+(şık|seçenek)",
@@ -70,7 +70,7 @@ CONCEPT_RX = _rx(
 
 PROBLEM_RX = _rx(
     r"\b(soru|problem|ödev|alıştırma|egzersiz|örnek\s+\d+)\w*",
-    r"nasıl\s+(çözülür|çözerim|çözebilirim|yapılır|yaparım|bulurum|hesaplarım|başla)\w*",
+    r"nasıl\s+(çözülür|çözerim|çözebilirim|yapılır|yaparım|bulurum|hesaplarım|başla|tasarla|kurgula|kodla|yazarım|yazabilirim|gerçekle)\w*",
     r"\w+(ınız|iniz|unuz|ünüz)\b[.!]?\s*$",        # sınav dili: "bulunuz", "hesaplayınız"
     r"(hesapla|bul|türet|ispatla|göster|yaz)\w*\s*[.?!]?\s*$",
     r"\d+\s*[\+\-\*/\^=<>]\s*\d+",                   # sayısal ifade

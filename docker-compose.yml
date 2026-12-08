@@ -1,0 +1,14 @@
+# Yalnızca PostgreSQL. Ollama Windows'ta doğrudan kurulur (GPU erişimi için).
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: sokratik
+      POSTGRES_PASSWORD: sokratik
+      POSTGRES_DB: sokratik
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

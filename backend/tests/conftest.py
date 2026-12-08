@@ -6,7 +6,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+# Türkçe karakterli test PDF'leri için bir TrueType yazı tipi (Linux / Windows / macOS)
+FONT = next((f for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/arial.ttf",
+                         "/Library/Fonts/Arial Unicode.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf")
+             if Path(f).exists()), "")
 
 
 def make_pdf(path: Path, pages: list[str]) -> Path:
@@ -15,8 +18,8 @@ def make_pdf(path: Path, pages: list[str]) -> Path:
     for text in pages:
         page = doc.new_page()
         rect = pymupdf.Rect(50, 50, 550, 800)
-        if Path(FONT).exists():
-            page.insert_textbox(rect, text, fontsize=11, fontname="dejavu", fontfile=FONT)
+        if FONT:
+            page.insert_textbox(rect, text, fontsize=11, fontname="trfont", fontfile=FONT)
         else:
             page.insert_textbox(rect, text, fontsize=11)
     doc.save(path)

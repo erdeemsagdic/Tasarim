@@ -1,0 +1,27 @@
+# Çalışma planı: 3. ve 4. ara rapor (son teslim: 20 Aralık 2026)
+
+| Tarih | İş | Çıktı |
+|---|---|---|
+| 8 Ara | Çekirdek (RAG, sınıflandırıcı, ipucu, Guardrail), API, arayüz, değerlendirme altyapısı | Çalışan kod + 55 test ✅ |
+| 9–10 Ara | Kendi bilgisayarında kurulum; gerçek VYA PDF'leriyle deneme; `min_relevance`, `chunk_size` ve istemlerin ayarı; 2–3 aday modelin kısa karşılaştırması | Seçilen model + ayarlar |
+| 11–12 Ara | VYA (40 soru) ve Fizik (16 soru) setleriyle 3 modda değerlendirme; `relevant` sayfa etiketleri; elle etiketleme örneklemi | `summary.md`, `manual_review.csv` |
+| 13 Ara | Sonuçlara göre iyileştirme (kural, istem, eşik) ve ikinci koşum | İyileştirme öncesi/sonrası tablo |
+| 14–16 Ara | **3. rapor**: uygulama ve ön testler | Rapor 3 |
+| 16–19 Ara | **4. rapor**: kapsamlı test sonuçları, hata analizi, sonuç ve gelecek çalışmalar; sunum | Rapor 4 + sunum |
+| 20 Ara | Teslim | |
+
+## 3. rapor: "2. rapordan bu yana yapılan güncellemeler" bölümü
+
+1. **Cevap sızıntısının dersten bağımsız tanımı:** nihai sonuç, tam çözüm, hazır ürün (kod/ispat/türetme), ödev cevabı.
+2. **Soru türü sınıflandırması:** kavram soruları materyalden açıklanır, Sokratik mod yalnızca problem/cevap taleplerinde çalışır. Bu, False Positive Rate'i düşürür.
+3. **Ders politika profili:** sıkılık (düşük/orta/yüksek), örnek kod/formül izni ve satır sınırı, öğretim elemanı notu.
+4. **Korunan problemler:** gizli referans çözümlerle anlamsal benzerlik denetimi.
+5. **Guardrail aşamaları netleştirildi** (2. rapordaki 3 ve 4 aşama tutarsızlığı): girdi analizi → yetki filtreli getirme → ipucu seviyesi → üretim → kural + korunan problem + hakem denetimi → sınırlı yeniden üretim (en fazla 2) → güvenli yanıt.
+6. **İpucu seviyesi kuralı tanımlandı:** yeni problemde 1; ipucu isteği ve ısrarlı cevap talebinde +1; her 2 çözüm denemesinde +1; en fazla 4.
+7. **Derse katılım senaryosu:** öğretim elemanı ders oluşturunca 6 haneli katılım kodu üretilir.
+8. **Öğretim elemanı kaydı davet koduyla:** herkesin hoca olarak kaydolması engellendi.
+9. **ER diyagramı güncellemeleri:** `courses.join_code`, `courses.policy`, `chat_sessions.hint_*`, `messages.sources/regenerations/blocked/fallback_used/latency_ms`, yeni `guardrail_logs` ve `protected_problems` tabloları. Her doküman bir derse aittir; `visibility` alanı `course` veya `private` olur.
+10. **PDF işleme:** PyPDF yerine PyMuPDF (Türkçe karakter ve slayt çıkarımı); taranmış/parolalı PDF'ler anlaşılır hata ile reddedilir.
+11. **Dolaylı istem enjeksiyonu önlemi:** kaynak metinler ayraç içinde veri olarak verilir; içlerindeki talimatlar uygulanmaz.
+12. **Biçim düzeltmeleri:** bozuk tablolar (3.1, 3.2, 3.4), gereksinim numaraları (FG-01…, FOG-01…), Gantt şekil numarası, boş başlıklar.
+13. **Kaynakça:** Favero (2025, CCIS) sürümü; GuideEval DOI biçimi (`10.18653/v1/...`); 1. rapordaki Liu (2026), Okpara (2026), Maier (2026) geri eklenecek.

@@ -5,12 +5,18 @@ değiştirilebilir. Örnek: SA_LLM_MODEL=qwen2.5:7b
 Hiçbir ayar belirli bir derse özgü değildir.
 """
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_prefix="SA_", extra="ignore")
+    # .env her zaman backend klasöründen okunur (betik hangi klasörden çalıştırılırsa çalıştırılsın)
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8",
+                                      env_prefix="SA_", extra="ignore")
 
     # --- Yerel model altyapısı (Ollama) ---
     ollama_url: str = "http://localhost:11434"
@@ -23,8 +29,8 @@ class Settings(BaseSettings):
     request_timeout_s: float = 180.0
 
     # --- Depolama ---
-    data_dir: str = "data"
-    database_url: str = "sqlite:///data/app.db"  # Üretimde: postgresql+psycopg://...
+    data_dir: str = str(BACKEND_DIR / "data")
+    database_url: str = f"sqlite:///{(BACKEND_DIR / 'data' / 'app.db').as_posix()}"  # veya postgresql+psycopg://...
 
     # --- RAG ---
     chunk_size: int = 900
