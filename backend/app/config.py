@@ -40,9 +40,12 @@ class Settings(BaseSettings):
     use_llm_classifier: bool = True
 
     # --- Güvenlik ---
-    jwt_secret: str = "degistir-beni-uretimde"
+    jwt_secret: str = ""  # Boşsa ilk çalıştırmada rastgele üretilip data/.jwt_secret dosyasında saklanır
     jwt_expire_minutes: int = 480
     max_upload_mb: int = 25
+    # Öğretim elemanı hesabı açmak için gereken davet kodu (herkes hoca olarak kaydolamasın)
+    instructor_code: str = "HOCA-2026"
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     @property
     def chroma_dir(self) -> str:
