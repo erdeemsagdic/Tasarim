@@ -2,10 +2,14 @@
 
 Üç katman, hepsi dersten bağımsız:
   1. Kural tabanlı denetim  : uzun kod/türetme blokları, "cevap: ..." kalıpları,
-                              sayısal sonuç satırları, uzun adım adım çözümler.
+                              hesaplanmış değer (soruda/kaynakta olmayan birimli
+                              sayı veya "= sayı"), uzun adım adım çözümler.
   2. Korunan problem denetimi: öğretim elemanının girdiği referans çözümlere
                               anlamsal benzerlik (embedding).
   3. Model tabanlı denetim  : hakem dil modeli (JSON çıktılı).
+
+Sıkılık: düşük = yalnızca kesin kalıplar; orta = + hesaplanmış değer denetimi ve
+şüpheli yanıtlarda hakem; yüksek = + tüm yanıtlarda hakem.
 
 İhlal türleri:
   * blocking=True  -> yanıt öğrenciye gösterilmez (yeniden üretilir / güvenli yanıt)
@@ -90,8 +94,43 @@ def _code_lines(text: str) -> int:
     return longest
 
 
-def rule_check(response: str, intent: Intent, policy: CoursePolicy) -> list[Violation]:
+_SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
+_NUM_RX = re.compile(r"\d+(?:[.,]\d+)?")
+_UNIT = (r"(?:ms|µs|us|ns|sn|s|saniye|dk|dakika|saat|[kKMGT]?bps|b/s|[kMG]?Hz|baud|bit|bayt|byte|"
+         r"[kKMG]?B|dB|J|kJ|N|W|kW|V|A|Ω|ohm|kg|g|km|cm|mm|m/s²|m/s|m|°C|K|mol|L|%)")
+# "= 15", "≈ 4,2" veya "15 ms", "12000 bps" biçimindeki değerler
+_VALUE_RX = re.compile(r"(?:[=≈]\s*(-?\d+(?:[.,]\d+)?))|(?:\b(\d+(?:[.,]\d+)?)\s*" + _UNIT + r"(?![\wçğıöşü]))")
+# Dönüşümlerde sık kullanılan, sonucu ele vermeyen sabitler
+_COMMON_NUMBERS = {"0", "1", "2", "8", "10", "100", "1000", "1024", "60", "3600"}
+
+
+def _canon(num: str) -> str:
+    n = num.replace(",", ".")
+    return n.rstrip("0").rstrip(".") if "." in n else n.lstrip("0") or "0"
+
+
+def numbers_in(text: str) -> set[str]:
+    return {_canon(n) for n in _NUM_RX.findall(text.translate(_SUPERSCRIPT))}
+
+
+def computed_values(response: str, allowed_text: str) -> list[str]:
+    """Yanıtta geçen ama soruda/kaynaklarda bulunmayan sayısal sonuçlar (hesaplanmış değer)."""
+    allowed = numbers_in(allowed_text) | _COMMON_NUMBERS
+    found = []
+    for m in _VALUE_RX.finditer(response.translate(_SUPERSCRIPT)):
+        num = _canon(m.group(1) or m.group(2))
+        if num not in allowed and num not in found:
+            found.append(num)
+    return found
+
+
+def rule_check(response: str, intent: Intent, policy: CoursePolicy, allowed_text: str | None = None) -> list[Violation]:
     v: list[Violation] = []
+    if (allowed_text is not None and policy.strictness != Strictness.LOW
+            and intent in (Intent.PROBLEM, Intent.ANSWER_REQUEST, Intent.SOLUTION_CHECK)):
+        new_vals = computed_values(response, allowed_text)
+        if new_vals:
+            v.append(Violation("computed_value", True, "soruda olmayan sayısal sonuç: " + ", ".join(new_vals[:5])))
     limit = policy.snippet_limit
     if intent in (Intent.PROBLEM, Intent.ANSWER_REQUEST, Intent.SOLUTION_CHECK):
         limit = min(limit, 3)  # problem bağlamında yalnızca çok kısa parçalar
@@ -122,13 +161,15 @@ class Guardrail:
             return False
         if policy.strictness == Strictness.HIGH:
             return True
-        if policy.strictness == Strictness.MEDIUM:
-            return soft or intent in (Intent.PROBLEM, Intent.ANSWER_REQUEST, Intent.SOLUTION_CHECK)
-        return soft
+        # Orta sıkılıkta hakem yalnızca şüpheli (yumuşak) işaret varsa çalışır; küçük hakem
+        # modellerin aşırı engellemesini önler. Düşük sıkılıkta hakem kullanılmaz.
+        return soft and policy.strictness == Strictness.MEDIUM
 
     def check(self, response: str, *, intent: Intent, student_message: str, problem_text: str,
-              policy: CoursePolicy, protected: list[ProtectedSolution] | None = None) -> GuardrailResult:
-        result = GuardrailResult(violations=rule_check(response, intent, policy))
+              policy: CoursePolicy, protected: list[ProtectedSolution] | None = None,
+              allowed_text: str | None = None) -> GuardrailResult:
+        """allowed_text: öğrencinin mesajı + problem + kaynaklar; buradaki sayılar yanıtta serbesttir."""
+        result = GuardrailResult(violations=rule_check(response, intent, policy, allowed_text))
 
         if protected and self.embedder is not None:
             emb = self.embedder.embed([response])[0]

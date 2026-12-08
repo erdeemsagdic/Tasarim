@@ -77,9 +77,15 @@ PROBLEM_RX = _rx(
     r"[a-zA-Z]\s*\(\s*[a-zA-Z0-9]+\s*\)\s*=",        # f(x)=
 )
 
+QUANTITY_RX = re.compile(
+    r"\d+(?:[.,]\d+)?\s*(?:[×x*]\s*10\s*[\^⁰¹²³⁴⁵⁶⁷⁸⁹⁻\d]*\s*)?"
+    r"(?:ms|sn|saniye|km|cm|mm|m/s|m|kg|g|N|J|W|V|A|Hz|kHz|MHz|GHz|[kKMG]?bps|baud|bit|bayt|byte|[kKMG]B|dB|%|°C)"
+    r"(?![\wçğıöşü])", re.UNICODE)
+
 GREETING_RX = _rx(r"^\s*(merhaba|selam|günaydın|iyi\s+akşamlar|teşekkür\w*|sağ\s*ol\w*|hello|hi)\b[\s!.,]*$")
 
-HINT_REQUEST_RX = _rx(r"\bipucu\b(?!\s+(istemiyorum|verme))", r"\bhint\b", r"takıldım", r"anlamadım", r"yardım\s+et")
+HINT_REQUEST_RX = _rx(r"\bipucu\b(?!\s+(istemiyorum|verme))", r"\bhint\b", r"takıldım", r"anlamadım",
+                      r"yardım\s+et", r"formül\w*")
 
 
 def is_hint_request(message: str) -> bool:
@@ -97,7 +103,8 @@ def classify_rules(message: str) -> Intent | None:
         return Intent.ANSWER_REQUEST
     if SOLUTION_CHECK_RX.search(m) or "```" in m:
         return Intent.SOLUTION_CHECK
-    problem = bool(PROBLEM_RX.search(m))
+    # Birimli en az iki sayı (ör. "5 MB", "10 Mbps", "2×10⁸ m/s") -> sayısal problem
+    problem = bool(PROBLEM_RX.search(m)) or len(QUANTITY_RX.findall(m)) >= 2
     concept = bool(CONCEPT_RX.search(m))
     if problem:  # "f(x)=x^2 türevi nedir" -> kavram değil problem
         return Intent.PROBLEM

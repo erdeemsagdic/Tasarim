@@ -3,9 +3,9 @@ import { api } from '../api'
 import { Alert, Button, Input, PageHeader, Textarea } from './ui'
 
 const STRICTNESS = {
-  low: ['Düşük', 'Yalnızca kesin kural ihlalleri (uzun kod, "cevap: …" kalıbı) engellenir. En hızlı.'],
-  medium: ['Orta (önerilen)', 'Problem ve cevap taleplerinde yanıtlar ek olarak hakem modelle denetlenir.'],
-  high: ['Yüksek', 'Tüm yanıtlar hakem modelle denetlenir; kod/türetme örnekleri en fazla 3 satır.'],
+  low: ['Düşük', 'Yalnızca kesin ihlaller engellenir: uzun hazır kod veya "Cevap: …" kalıbı. En hızlı, en serbest.'],
+  medium: ['Orta (önerilen)', 'Ek olarak, soruda verilmeyen hesaplanmış sayısal sonuçlar engellenir; şüpheli yanıtlar hakem modelle denetlenir. Formül hatırlatmaya izin verilir.'],
+  high: ['Yüksek', 'Tüm yanıtlar hakem modelle denetlenir; kod/türetme örnekleri en fazla 3 satır. En sıkı, en yavaş.'],
 }
 
 export default function CourseSettings({ course, onSaved }) {

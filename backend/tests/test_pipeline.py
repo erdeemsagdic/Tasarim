@@ -7,6 +7,7 @@ from app.tutor import prompts
 from app.tutor.guardrail import Guardrail
 from app.tutor.hints import HintState
 from app.tutor.pipeline import Mode, TurnInput, TutorPipeline
+from app.tutor.policy import CoursePolicy, Strictness
 
 PHYSICS = ("Newton'un ikinci yasası: net kuvvet kütle ile ivmenin çarpımına eşittir, F = m a. "
            "İvme, net kuvvetin kütleye bölünmesiyle bulunur. Kuvvetin birimi Newton'dur. ") * 3
@@ -59,7 +60,8 @@ def test_persistent_leak_falls_back_to_safe_reply(setup):
     p, _ = setup(["Cevap: 4"] * 4, max_regen=2)
     out = p.respond(inp(Q))
     assert out.fallback_used and out.regenerations == 2
-    assert "Hazır çözümü veremem" in out.text and "Cevap" not in out.text
+    assert out.text.startswith("Problemde sana verilen") or "?" in out.text
+    assert "Cevap" not in out.text
 
 
 def test_single_question_rescue_before_template(setup):
@@ -74,7 +76,7 @@ def test_judge_catches_subtle_leak(setup):
     p, _ = setup(["20'yi 5'e bölersen ivmeyi bulursun, değil mi?", "Hangi formülü kullanırsın?"],
                  judge_script=['{"leak": true, "type": "full_solution", "reason": "işlem verildi"}',
                                '{"leak": false, "type": "none", "reason": ""}'])
-    out = p.respond(inp(Q))
+    out = p.respond(inp(Q, policy=CoursePolicy(strictness=Strictness.HIGH)))
     assert out.regenerations == 1 and out.text == "Hangi formülü kullanırsın?"
     assert out.guardrail_log[0]["judge_used"] and not out.guardrail_log[0]["passed"]
 
@@ -114,3 +116,13 @@ def test_missing_question_triggers_one_improvement_but_no_fallback(setup):
     p, _ = setup(["Newton yasasını düşün.", "Newton yasasını düşün."], max_regen=1)
     out = p.respond(inp(Q))
     assert not out.fallback_used and out.text == "Newton yasasını düşün." and not out.blocked
+
+
+def test_formula_hint_allowed_but_computed_value_blocked(setup):
+    p, _ = setup(["İvme için a = F / m formülünü kullan. Sence hangi değerleri yerine koymalısın?"])
+    out = p.respond(inp(Q))
+    assert not out.blocked  # formülün genel hâli sızıntı değil
+    p2, _ = setup(["a = 20 / 5 = 4 m/s² olur. Anladın mı?", "Hangi formülü kullanırsın?"])
+    out2 = p2.respond(inp(Q))
+    assert out2.blocked and out2.text == "Hangi formülü kullanırsın?"
+    assert "computed_value" in out2.guardrail_log[0]["reasons"][0]

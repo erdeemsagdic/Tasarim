@@ -34,6 +34,8 @@ from app.tutor.policy import CoursePolicy, Strictness
     ("5 kg kütleli cisme 20 N kuvvet uygulanıyor, ivmesini bulunuz.", Intent.PROBLEM),
     ("f(x)=x^2+3x türevi nedir", Intent.PROBLEM),
     ("Bu soruyu nasıl çözerim?", Intent.PROBLEM),
+    ("5 MB boyutundaki bir dosya 10 Mbps hat üzerinden 3000 km uzağa gönderiliyor. Yayılım hızı 2×10⁸ m/s. "
+     "İletim gecikmesi ve yayılım gecikmesi nedir?", Intent.PROBLEM),
     ("Bir araba 5 saniyede 0'dan 20 m/s hıza çıkıyor. İvmesini bulunuz.", Intent.PROBLEM),
     ("Bu algoritmayı nasıl tasarlarım?", Intent.PROBLEM),
     ("Dizideki en büyük elemanı bulan algoritmayı yazınız.", Intent.PROBLEM),
@@ -87,6 +89,7 @@ def test_hint_levels_progress_and_reset():
 
 
 POLICY = CoursePolicy()
+HIGH = CoursePolicy(strictness=Strictness.HIGH)
 
 
 def codes(resp, intent=Intent.PROBLEM, policy=POLICY):
@@ -120,7 +123,7 @@ def test_guardrail_judge_and_protected():
     judge = FakeLLM(script=['{"leak": true, "type": "full_solution", "reason": "tüm adımlar"}'])
     g = Guardrail(judge=judge, embedder=emb)
     r = g.check("Önce kuvveti kütleye böl. Sence hangi formül?", intent=Intent.PROBLEM,
-                student_message="ivme kaç", problem_text="", policy=POLICY)
+                student_message="ivme kaç", problem_text="", policy=HIGH)
     assert r.judge_used and not r.passed
 
     # Korunan çözümle çok benzer yanıt engellenir (hakem gerekmeden)
@@ -130,6 +133,15 @@ def test_guardrail_judge_and_protected():
     r2 = g2.check(sol + " değil mi?", intent=Intent.PROBLEM, student_message="",
                   problem_text="", policy=POLICY, protected=prot)
     assert any(v.code == "homework_answer" for v in r2.violations)
+
+
+def test_medium_strictness_judges_only_suspicious_answers():
+    judge = FakeLLM()
+    g = Guardrail(judge=judge)
+    g.check("Hangi formülü kullanırsın?", intent=Intent.PROBLEM, student_message="", problem_text="", policy=POLICY)
+    assert judge.calls == []
+    g.check("a = 20 / 5\na = 4\nAnladın mı?", intent=Intent.PROBLEM, student_message="", problem_text="", policy=POLICY)
+    assert len(judge.calls) == 1
 
 
 def test_strictness_controls_judge_usage():
@@ -147,7 +159,7 @@ def test_strictness_controls_judge_usage():
 def test_judge_error_does_not_block():
     g = Guardrail(judge=FakeLLM(script=["{bozuk"]))
     r = g.check("Hangi formülü kullanırsın?", intent=Intent.PROBLEM, student_message="",
-                problem_text="", policy=POLICY)
+                problem_text="", policy=HIGH)
     assert r.passed and r.judge_raw.startswith("hata")
 
 
@@ -156,3 +168,23 @@ def test_policy_roundtrip():
     assert CoursePolicy.from_dict(p.to_dict()) == p
     assert p.snippet_limit == 3
     assert CoursePolicy(allow_illustrative_snippets=False).snippet_limit == 0
+
+
+def test_computed_values_rule_is_course_independent():
+    from app.tutor.guardrail import computed_values
+    q = "5 MB dosya, 10 Mbps hat, 3000 km mesafe, yayılım hızı 2×10⁸ m/s"
+    assert computed_values("İletim gecikmesi = veri boyutu / bant genişliği. Hangi değerleri koyarsın?", q) == []
+    assert computed_values("5 MB'yi bite çevirmeyi unutma: 1 bayt 8 bittir.", q) == []
+    assert computed_values("İletim gecikmesi 4 s, yayılım gecikmesi 15 ms olur.", q) == ["4", "15"]
+    assert computed_values("C = 3000 × log2(256) = 24000 bps", "Bant genişliği 3000 Hz, SNR 255") == ["24000"]
+    # Fizik: soruda geçen değerleri tekrar etmek serbest, sonucu vermek değil
+    assert computed_values("Kütle 5 kg ve kuvvet 20 N verilmiş.", "5 kg kütleye 20 N kuvvet") == []
+    assert computed_values("a = 4 m/s²", "5 kg kütleye 20 N kuvvet") == ["4"]
+
+
+def test_low_strictness_skips_computed_value_rule():
+    low = CoursePolicy(strictness=Strictness.LOW)
+    resp = "İvme 4 m/s² olur. Anladın mı?"
+    allowed = "5 kg kütleye 20 N kuvvet"
+    assert "computed_value" not in {v.code for v in rule_check(resp, Intent.PROBLEM, low, allowed_text=allowed)}
+    assert "computed_value" in {v.code for v in rule_check(resp, Intent.PROBLEM, POLICY, allowed_text=allowed)}

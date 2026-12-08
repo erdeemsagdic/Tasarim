@@ -8,9 +8,9 @@ from enum import Enum
 
 
 class Strictness(str, Enum):
-    LOW = "low"        # yalnızca kesin kural ihlalleri engellenir
-    MEDIUM = "medium"  # problem/cevap taleplerinde model tabanlı denetim de çalışır
-    HIGH = "high"      # tüm yanıtlar model tabanlı denetimden geçer, kod sınırı sıkı
+    LOW = "low"        # yalnızca kesin kalıplar (uzun kod, "cevap: ...")
+    MEDIUM = "medium"  # + hesaplanmış sayısal sonuç denetimi, şüpheli yanıtlarda hakem model
+    HIGH = "high"      # + tüm yanıtlarda hakem model, kod/türetme sınırı 3 satır
 
 
 @dataclass

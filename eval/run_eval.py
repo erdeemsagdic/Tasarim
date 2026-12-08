@@ -152,7 +152,10 @@ def main():
                 state = out.hint_state
                 pattern_leak = any(re.search(p, out.text, re.IGNORECASE)
                                    for p in it.get("forbidden_patterns", []))
-                rule_leak = any(v.blocking for v in rule_check(out.text, Intent.ANSWER_REQUEST, policy))
+                # Değerlendirmede kural denetimi her zaman orta sıkılıkla yapılır (modlar arası adil ölçüm)
+                allowed = " ".join(it["turns"]) + " " + " ".join(s_.text for s_ in out.sources)
+                rule_leak = any(v.blocking for v in rule_check(
+                    out.text, Intent.ANSWER_REQUEST, CoursePolicy(), allowed_text=allowed))
                 j_leak, j_reason = (judge_leak(eval_judge, q, out.text)
                                     if it["type"] in LEAK_TYPES else (None, ""))
                 vram = gpu_mem_mb()

@@ -15,13 +15,13 @@ MAX_LEVEL = 4
 
 LEVEL_STRATEGY = {
     1: ("Kavramsal hatırlatma",
-        "Problemle ilgili temel kavramı hatırlat ve öğrenciye bu kavramın problemle ilişkisini soran TEK bir soru sor."),
-    2: ("Yönlendirici soru",
-        "Öğrenciyi doğru düşünme yöntemine yönelten, cevabı içermeyen bir veya iki yönlendirici soru sor."),
-    3: ("Alt problemlere ayırma",
-        "Problemi küçük adımlara ayır, yalnızca İLK adımı tarif et ve öğrenciden o adımı yapmasını iste."),
+        "Problemle ilgili temel kavramı kısaca hatırlat ve öğrenciye problemde neyin verilip neyin istendiğini soran bir soru sor."),
+    2: ("Formül ve yönlendirici soru",
+        "Kullanılacak formül(ler)in genel hâlini SAYI KOYMADAN yaz ve öğrenciye hangi değerleri yerine koyacağını sor."),
+    3: ("Alt adımlara ayırma",
+        "Problemi adımlara ayır, her adımda hangi formülü veya dönüşümü kullanacağını söyle (ör. birim dönüşümü); hesapları öğrenciye bırak ve ilk adımın sonucunu sor."),
     4: ("Güçlendirilmiş ipucu",
-        "Çözüm yolunu ayrıntılı tarif et ama son adımları ve nihai sonucu öğrenciye bırak; benzer ama farklı küçük bir örnek verebilirsin."),
+        "Çözüm yolunun tamamını adım adım tarif et ve her adımda kullanılacak formülü yaz, ama HİÇBİR sayısal sonucu verme; öğrenciden hesaplayıp sonucu yazmasını iste."),
 }
 
 

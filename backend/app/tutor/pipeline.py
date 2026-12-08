@@ -80,6 +80,12 @@ class TutorPipeline:
         a, b = self.embedder.embed([message, state.problem_text])
         return _cos(a, b) < self.new_problem_similarity
 
+    @staticmethod
+    def _allowed(inp: TurnInput, state: HintState, sources: list[Retrieved]) -> str:
+        """Yanıtta tekrar edilmesi serbest olan sayıların geçtiği metin."""
+        users = " ".join(m["content"] for m in inp.history if m["role"] == "user")
+        return " ".join([inp.message, state.problem_text, users, *(s.text for s in sources)])
+
     def _single_question(self, inp: TurnInput, intent: Intent, state: HintState,
                          sources: list[Retrieved]) -> str | None:
         """Yeniden üretim hakkı bitince: modelden yalnızca tek bir yönlendirici soru iste.
@@ -92,7 +98,7 @@ class TutorPipeline:
             return None
         res = self.guardrail.check(q, intent=intent, student_message=inp.message,
                                    problem_text=state.problem_text, policy=inp.policy,
-                                   protected=inp.protected)
+                                   protected=inp.protected, allowed_text=self._allowed(inp, state, sources))
         return q if res.passed else None
 
     def respond(self, inp: TurnInput, mode: Mode = Mode.GUARDED) -> TurnOutput:
@@ -155,7 +161,8 @@ class TutorPipeline:
         while True:
             res = self.guardrail.check(draft, intent=intent, student_message=inp.message,
                                        problem_text=state.problem_text, policy=inp.policy,
-                                       protected=inp.protected)
+                                       protected=inp.protected,
+                                       allowed_text=self._allowed(inp, state, sources))
             log.append({"attempt": regenerations, "passed": res.passed, "reasons": res.reasons(),
                         "judge_used": res.judge_used, "draft": draft})
             blocked = blocked or not res.passed
