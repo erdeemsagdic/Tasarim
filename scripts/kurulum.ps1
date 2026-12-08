@@ -1,4 +1,4 @@
-# Tek seferlik kurulum (proje kök klasöründe PowerShell ile çalıştırın):
+﻿# Tek seferlik kurulum (proje kök klasöründe PowerShell ile çalıştırın):
 #   powershell -ExecutionPolicy Bypass -File scripts\kurulum.ps1
 $ErrorActionPreference = "Stop"
 Write-Host "1/4 Python sanal ortamı oluşturuluyor..."
