@@ -13,7 +13,7 @@ from .api import routes_auth, routes_chat, routes_courses
 from .api.deps import Services, get_services
 from .config import Settings, get_settings
 from .db.session import init_db, make_engine
-from .providers import build_embedder, build_judge, build_llm
+from .providers import build_embedder, build_judge, build_llm, build_researcher, use_gemini
 from .rag.retrieval import Retriever
 from .rag.store import VectorStore
 from .tutor.guardrail import Guardrail
@@ -43,7 +43,7 @@ def build_services(s: Settings) -> Services:
                             protected_threshold=s.protected_similarity),
         classifier_llm=build_judge(s) if s.use_llm_classifier else None,
         max_regenerations=s.max_regenerations, history_turns=s.history_turns,
-        new_problem_similarity=s.new_problem_similarity)
+        new_problem_similarity=s.new_problem_similarity, researcher=build_researcher(s))
     return Services(settings=s, sessionmaker=init_db(make_engine(s.database_url)),
                     embedder=embedder, retriever=retriever, pipeline=pipeline)
 
@@ -67,7 +67,8 @@ def create_app(services: Services | None = None) -> FastAPI:
             ollama = "ok"
         except (httpx.HTTPError, ValueError):
             names, ollama = set(), "erişilemiyor"
-        return {"api": "ok", "ollama": ollama, "llm_model": s.llm_model, "embed_model": s.embed_model,
+        return {"api": "ok", "ollama": ollama, "provider": "gemini" if use_gemini(s) else "ollama",
+                "llm_model": s.gemini_model if use_gemini(s) else s.llm_model, "embed_model": s.embed_model,
                 "llm_ready": s.llm_model in names or s.llm_model.split(":latest")[0] in names,
                 "embed_ready": s.embed_model in names}
 

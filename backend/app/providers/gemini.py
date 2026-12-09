@@ -1,0 +1,127 @@
+"""Google Gemini API istemcisi (bulut model) ve Google arama destekli web araştırması.
+
+Yerel modeller (Ollama) 4 GB ekran kartında ya yavaş ya da düşük kaliteli kaldığı için
+hibrit mimaride varsayılan dil modeli olarak kullanılabilir. Arayüz OllamaLLM ile aynıdır;
+pipeline hangi sağlayıcının kullanıldığını bilmez (modülerlik).
+
+API alanları sürümler arasında değişebildiğinden istemci savunmacı yazılmıştır:
+isteğe bağlı bir alan (JSON şeması, düşünme ayarı) 400 hatası verirse istek o alan
+olmadan bir kez daha denenir.
+"""
+import time
+
+import httpx
+
+from .base import ProviderError
+
+API = "https://generativelanguage.googleapis.com/v1beta"
+
+
+def _to_contents(messages: list[dict]) -> tuple[str, list[dict]]:
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    contents = []
+    for m in messages:
+        if m["role"] == "system":
+            continue
+        role = "model" if m["role"] == "assistant" else "user"
+        if contents and contents[-1]["role"] == role:  # aynı rol arka arkaya gelemez
+            contents[-1]["parts"][0]["text"] += "\n\n" + m["content"]
+        else:
+            contents.append({"role": role, "parts": [{"text": m["content"]}]})
+    return system, contents
+
+
+class GeminiLLM:
+    def __init__(self, api_key: str, model: str, *, temperature: float = 0.3, max_tokens: int = 1024,
+                 timeout: float = 60.0, disable_thinking: bool = True):
+        if not api_key:
+            raise ProviderError("Gemini API anahtarı tanımlı değil (backend/.env içinde SA_GEMINI_API_KEY).")
+        self.name = model
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.disable_thinking = disable_thinking
+        self._client = httpx.Client(timeout=timeout, headers={"x-goog-api-key": api_key})
+
+    # --- düşük seviye çağrı ---
+    def _post(self, body: dict) -> dict:
+        url = f"{API}/models/{self.name}:generateContent"
+        for attempt in range(3):
+            try:
+                r = self._client.post(url, json=body)
+            except httpx.HTTPError as e:
+                raise ProviderError(f"Gemini'ye ulaşılamadı: {e}") from e
+            if r.status_code in (429, 500, 503) and attempt < 2:
+                time.sleep(1.5 * (attempt + 1))  # kota/yoğunluk: kısa bekleyip tekrar dene
+                continue
+            if r.status_code >= 400:
+                raise _api_error(r)
+            return r.json()
+        raise ProviderError("Gemini yanıt vermedi.")
+
+    def _call(self, body: dict) -> dict:
+        """İsteğe bağlı alanlar desteklenmiyorsa (400) onları çıkarıp tekrar dener."""
+        try:
+            return self._post(body)
+        except _BadRequest:
+            gc = dict(body.get("generationConfig", {}))
+            for k in ("thinkingConfig", "responseJsonSchema"):
+                gc.pop(k, None)
+            return self._post({**body, "generationConfig": gc})
+
+    def chat(self, messages, *, temperature=None, json_mode=False, max_tokens=None, schema=None) -> str:
+        system, contents = _to_contents(messages)
+        gc: dict = {"temperature": self.temperature if temperature is None else temperature,
+                    "maxOutputTokens": max_tokens or self.max_tokens}
+        if json_mode or schema is not None:
+            gc["responseMimeType"] = "application/json"
+        if schema is not None:
+            gc["responseJsonSchema"] = schema
+        if self.disable_thinking:
+            gc["thinkingConfig"] = {"thinkingBudget": 0}  # Sokratik yanıt için düşünme gereksiz; hız
+        body = {"contents": contents, "generationConfig": gc}
+        if system:
+            body["systemInstruction"] = {"parts": [{"text": system}]}
+        return _text(self._call(body))
+
+    def search(self, prompt: str, *, max_tokens: int = 500) -> tuple[str, list[dict]]:
+        """Google arama destekli kısa araştırma: (özet, [{"title", "url"}])."""
+        body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                "tools": [{"google_search": {}}],
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": max_tokens}}
+        data = self._call(body)
+        chunks = (data.get("candidates") or [{}])[0].get("groundingMetadata", {}).get("groundingChunks", [])
+        sources, seen = [], set()
+        for c in chunks:
+            web = c.get("web") or {}
+            if web.get("uri") and web["uri"] not in seen:
+                seen.add(web["uri"])
+                sources.append({"title": web.get("title") or web.get("domain") or "Web kaynağı",
+                                "url": web["uri"]})
+        return _text(data), sources
+
+
+class _BadRequest(ProviderError):
+    pass
+
+
+def _api_error(r: httpx.Response) -> ProviderError:
+    try:
+        msg = r.json().get("error", {}).get("message", r.text[:300])
+    except ValueError:
+        msg = r.text[:300]
+    if r.status_code == 400:
+        return _BadRequest(f"Gemini isteği reddedildi: {msg}")
+    if r.status_code in (401, 403):
+        return ProviderError(f"Gemini API anahtarı geçersiz veya yetkisiz: {msg}")
+    if r.status_code == 429:
+        return ProviderError("Gemini kullanım kotası doldu; biraz sonra tekrar deneyin. " + msg[:200])
+    return ProviderError(f"Gemini hatası ({r.status_code}): {msg}")
+
+
+def _text(data: dict) -> str:
+    cands = data.get("candidates") or []
+    if not cands:
+        reason = data.get("promptFeedback", {}).get("blockReason", "boş yanıt")
+        raise ProviderError(f"Gemini yanıt üretmedi ({reason}).")
+    parts = cands[0].get("content", {}).get("parts", [])
+    return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()

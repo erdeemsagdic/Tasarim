@@ -78,6 +78,15 @@ CHECK_FORMAT = """ÇIKTI BİÇİMİ: Yalnızca şu alanları olan bir JSON nesne
   pekiştiren bir soru (ör. "Mesafe iki katına çıksaydı hangi gecikme değişirdi?")."""
 
 
+def web_facts(summary: str, has_course_sources: bool) -> str:
+    note = ("Ders materyali önceliklidir; web bilgisi onunla çelişirse ders materyalini esas al ve web "
+            "bilgisini yalnızca açıklamayı zenginleştirmek için kullan."
+            if has_course_sources else
+            "Bu konu ders materyalinde bulunamadı. Açıklamanın başında bunun ders materyalinde olmadığını, "
+            "web kaynaklarına dayandığını tek cümleyle belirt.")
+    return f"<web_bilgisi>\n{summary[:1500]}\n</web_bilgisi>\n{note}\n\n"
+
+
 def unit_facts(notes: list[str]) -> str:
     if not notes:
         return ""

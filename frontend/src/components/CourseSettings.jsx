@@ -63,6 +63,12 @@ export default function CourseSettings({ course, onSaved }) {
               onChange={e => setPolicy({ ...policy, allow_illustrative_snippets: e.target.checked })} />
             Kavram açıklarken kısa örnek kod/formül gösterilebilir
           </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={policy.web_support ?? true}
+              onChange={e => setPolicy({ ...policy, web_support: e.target.checked })} />
+            <span>Kavram sorularında ders materyalini web kaynaklarıyla destekle
+              <span className="block text-xs text-slate-500">Problem çözümünde web kullanılmaz (hazır çözüm sızıntısını önlemek için). Kaynak bağlantıları yanıtın altında gösterilir.</span></span>
+          </label>
           <Input label="Örnek kod/türetme için en fazla satır" type="number" min={0} max={30}
             value={policy.max_snippet_lines} onChange={e => setPolicy({ ...policy, max_snippet_lines: Number(e.target.value) })} />
           <Textarea label="Asistana not (isteğe bağlı)" rows={2} value={policy.instructor_note}

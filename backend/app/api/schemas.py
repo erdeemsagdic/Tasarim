@@ -33,6 +33,7 @@ class PolicyIn(BaseModel):
     allow_illustrative_snippets: bool = True
     max_snippet_lines: int = Field(6, ge=0, le=30)
     instructor_note: str = Field("", max_length=1000)
+    web_support: bool = True
 
 
 class CourseIn(BaseModel):

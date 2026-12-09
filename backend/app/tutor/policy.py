@@ -22,6 +22,8 @@ class CoursePolicy:
     max_snippet_lines: int = 6
     # Öğretim elemanının ek notu (ör. "Sınavda formül kağıdı serbest"), prompta eklenir
     instructor_note: str = ""
+    # Kavram sorularında ders materyalini web kaynaklarıyla destekle (problem çözümünde kullanılmaz)
+    web_support: bool = True
     extra: dict = field(default_factory=dict)
 
     @property

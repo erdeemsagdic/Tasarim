@@ -18,6 +18,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8",
                                       env_prefix="SA_", extra="ignore")
 
+    # --- Dil modeli sağlayıcısı: "gemini" (bulut, hızlı) veya "ollama" (yerel, gizli) ---
+    llm_provider: str = "ollama"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    # --- Web desteği (yalnızca kavram sorularında, dersin politikasında açıksa) ---
+    web_search: bool = True          # Gemini + Google arama (anahtar varsa), olmazsa Vikipedi
+    wikipedia_lang: str = "tr"
+
     # --- Yerel model altyapısı (Ollama) ---
     ollama_url: str = "http://localhost:11434"
     llm_model: str = "qwen2.5:3b"

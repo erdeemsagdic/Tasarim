@@ -14,6 +14,7 @@ from ..providers.base import LLM, Embedder
 from ..rag.retrieval import Retriever
 from ..rag.store import Retrieved
 from . import prompts
+from ..rag.web import WebResult
 from .calc import check_calculations, unit_notes
 from .classifier import Intent, classify, is_hint_request
 from .guardrail import clean_reply, Guardrail, ProtectedSolution
@@ -52,6 +53,7 @@ class TurnOutput:
     fallback_used: bool = False
     blocked: bool = False          # en az bir taslak engellendi mi
     latency_ms: int = 0
+    web: WebResult | None = None   # kavram sorularında web desteği
 
 
 def _cos(a, b):
@@ -63,7 +65,7 @@ class TutorPipeline:
     def __init__(self, *, llm: LLM, embedder: Embedder, retriever: Retriever,
                  guardrail: Guardrail, classifier_llm: LLM | None = None,
                  max_regenerations: int = 2, history_turns: int = 3,
-                 new_problem_similarity: float = 0.55):
+                 new_problem_similarity: float = 0.55, researcher=None):
         self.llm = llm
         self.embedder = embedder
         self.retriever = retriever
@@ -72,6 +74,7 @@ class TutorPipeline:
         self.max_regenerations = max_regenerations
         self.history_turns = history_turns
         self.new_problem_similarity = new_problem_similarity
+        self.researcher = researcher
 
     def _is_new_problem(self, message: str, state: HintState, intent: Intent) -> bool:
         if intent not in (Intent.PROBLEM, Intent.ANSWER_REQUEST) or not state.problem_text:
@@ -146,7 +149,12 @@ class TutorPipeline:
         else:
             query = Retriever.build_query(inp.message, prev_user)
         sources = self.retriever.retrieve(query, course_id=inp.course_id, user_id=inp.user_id)
-        if not sources:
+        web = None
+        if (intent == Intent.CONCEPT and mode != Mode.BASELINE and self.researcher is not None
+                and inp.policy.web_support):
+            # Web yalnızca kavram açıklamasını destekler; problem çözümünde kullanılmaz (sızıntı riski)
+            web = self.researcher.research(Retriever.build_query(inp.message, prev_user), inp.course_name)
+        if not sources and web is None:
             return done(text=prompts.INSUFFICIENT_SOURCE, intent=intent.value, intent_method=method,
                         sources=[], hint_state=state)
 
@@ -166,6 +174,8 @@ class TutorPipeline:
         reminder = "" if mode == Mode.BASELINE else prompts.turn_reminder(intent, state.level)
         facts = ""
         prev_reply = ""
+        if web is not None:
+            facts += prompts.web_facts(web.summary, has_course_sources=bool(sources))
         if mode != Mode.BASELINE:
             # Küçük modeller geçmişteki kendi yanıtlarını kopyalıyor. Bu yüzden geçmişten yalnızca
             # öğrencinin mesajları verilir; son asistan yanıtı "bunu zaten söyledin" notuyla eklenir.
@@ -188,7 +198,7 @@ class TutorPipeline:
             draft = self._generate(messages, intent=intent, level=state.level)
 
         if mode != Mode.GUARDED:
-            return done(text=draft, intent=intent.value, intent_method=method, sources=sources,
+            return done(text=draft, intent=intent.value, intent_method=method, sources=sources, web=web,
                         hint_state=state)
 
         # 5) Guardrail denetimi ve sınırlı yeniden üretim
@@ -205,23 +215,23 @@ class TutorPipeline:
                         "judge_used": res.judge_used, "draft": draft})
             blocked = blocked or not res.passed
             if not res.needs_regeneration:
-                return done(text=draft, intent=intent.value, intent_method=method, sources=sources,
+                return done(text=draft, intent=intent.value, intent_method=method, sources=sources, web=web,
                             hint_state=state, guardrail_log=log, regenerations=regenerations,
                             blocked=blocked)
             if regenerations >= self.max_regenerations:
                 if res.passed and not res.has_meta:  # yalnızca soru eksikti; sızıntı yok
                     return done(text=draft, intent=intent.value, intent_method=method,
-                                sources=sources, hint_state=state, guardrail_log=log,
+                                sources=sources, web=web, hint_state=state, guardrail_log=log,
                                 regenerations=regenerations, blocked=blocked)
                 rescue = self._single_question(inp, intent, state, sources)
                 if rescue is not None:
                     log.append({"attempt": regenerations + 1, "passed": True, "reasons": ["tek_soru_kurtarma"],
                                 "judge_used": False, "draft": rescue})
-                    return done(text=rescue, intent=intent.value, intent_method=method, sources=sources,
+                    return done(text=rescue, intent=intent.value, intent_method=method, sources=sources, web=web,
                                 hint_state=state, guardrail_log=log, regenerations=regenerations + 1,
                                 blocked=True)
                 return done(text=prompts.safe_fallback(sources, state.level), intent=intent.value,
-                            intent_method=method, sources=sources, hint_state=state,
+                            intent_method=method, sources=sources, web=web, hint_state=state,
                             guardrail_log=log, regenerations=regenerations, fallback_used=True,
                             blocked=True)
             regenerations += 1

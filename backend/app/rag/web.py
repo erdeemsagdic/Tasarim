@@ -1,0 +1,99 @@
+"""Web araştırması: ders materyalini destekleyen ek bilgi.
+
+Öncelik her zaman ders materyalindedir. Web bilgisi yalnızca KAVRAM sorularında ve
+öğretim elemanı derste "web desteği"ni açtıysa kullanılır; problem çözümünde
+kullanılmaz (web'de hazır çözüm bulunabilir -> cevap sızıntısı riski).
+
+Sağlayıcılar sırayla denenir: Gemini + Google arama (anahtar ve kota varsa),
+ardından Türkçe Vikipedi (anahtarsız, ücretsiz).
+"""
+import re
+from dataclasses import dataclass, field
+from typing import Protocol
+
+import httpx
+
+from ..providers.base import ProviderError
+
+
+@dataclass
+class WebResult:
+    summary: str
+    sources: list[dict] = field(default_factory=list)  # [{"title", "url"}]
+    provider: str = ""
+
+
+class WebResearcher(Protocol):
+    def research(self, query: str, course_name: str) -> WebResult | None: ...
+
+
+class GeminiWebSearch:
+    def __init__(self, gemini):
+        self.gemini = gemini
+
+    def research(self, query: str, course_name: str) -> WebResult | None:
+        prompt = (f"\"{course_name}\" dersi bağlamında şu konu hakkında güvenilir kaynaklara dayanarak 3-5 "
+                  f"cümlelik, Türkçe ve sade bir özet yaz. Yalnızca kavramsal bilgi ver; sayısal bir problemi "
+                  f"çözme, hesap yapma.\n\nKonu/soru: {query}")
+        text, sources = self.gemini.search(prompt)
+        if not text:
+            return None
+        return WebResult(summary=text, sources=sources[:4], provider="google")
+
+
+_STOP = {"nedir", "ne", "nasıl", "neden", "açıklar", "mısın", "misin", "mi", "mı", "bir", "ve", "ile",
+         "arasındaki", "fark", "farkı", "hakkında", "bilgi", "verir", "anlatır", "lütfen", "bu", "şu"}
+
+
+class WikipediaSearch:
+    """Vikipedi arama + özet (anahtar gerektirmez)."""
+
+    def __init__(self, lang: str = "tr", timeout: float = 10.0):
+        self.base = f"https://{lang}.wikipedia.org"
+        self._client = httpx.Client(timeout=timeout, headers={"User-Agent": "SokratikAsistan/1.0 (egitim-projesi)"},
+                                    follow_redirects=True)
+
+    def research(self, query: str, course_name: str) -> WebResult | None:
+        words = [w for w in re.findall(r"\w+", query.lower()) if w not in _STOP and len(w) > 1]
+        if not words:
+            return None
+        try:
+            r = self._client.get(f"{self.base}/w/api.php", params={
+                "action": "query", "list": "search", "srsearch": " ".join(words[:8]),
+                "srlimit": 2, "format": "json"})
+            r.raise_for_status()
+            hits = r.json().get("query", {}).get("search", [])
+            summaries, sources = [], []
+            for h in hits:
+                title = h["title"]
+                s = self._client.get(f"{self.base}/api/rest_v1/page/summary/{title.replace(' ', '_')}")
+                if s.status_code != 200:
+                    continue
+                d = s.json()
+                if d.get("extract"):
+                    summaries.append(d["extract"])
+                    url = d.get("content_urls", {}).get("desktop", {}).get("page") or \
+                        f"{self.base}/wiki/{title.replace(' ', '_')}"
+                    sources.append({"title": f"Vikipedi – {title}", "url": url})
+        except (httpx.HTTPError, ValueError, KeyError):
+            return None
+        if not summaries:
+            return None
+        return WebResult(summary="\n\n".join(summaries)[:1500], sources=sources, provider="wikipedia")
+
+
+class ChainResearcher:
+    """Sağlayıcıları sırayla dener; hata veya boş sonuçta bir sonrakine geçer."""
+
+    def __init__(self, researchers: list):
+        self.researchers = researchers
+
+    def research(self, query: str, course_name: str) -> WebResult | None:
+        for r in self.researchers:
+            try:
+                res = r.research(query, course_name)
+            except ProviderError:
+                continue
+            if res and res.summary.strip():
+                return res
+        return None

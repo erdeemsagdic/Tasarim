@@ -70,14 +70,16 @@ def send_message(session_id: int, body: MessageIn, user: User = Depends(current_
         out = svc.pipeline.respond(turn, Mode.GUARDED)
     except ProviderError as e:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            "Yerel dil modeline ulaşılamadı. Ollama'nın çalıştığından emin olun.") from e
+                            f"Dil modeline ulaşılamadı: {e}") from e
 
     db.add(Message(session_id=s.id, role="user", content=turn.message, intent=out.intent))
     reply = Message(
         session_id=s.id, role="assistant", content=out.text, intent=out.intent,
         hint_level=out.hint_state.level or None,
         sources=[{"file_name": r.file_name, "page": r.page, "score": round(r.score, 3),
-                  "excerpt": r.text[:300]} for r in out.sources],
+                  "excerpt": r.text[:300]} for r in out.sources]
+                + [{"kind": "web", "title": w["title"], "url": w["url"]}
+                   for w in (out.web.sources if out.web else [])],
         regenerations=out.regenerations, blocked=out.blocked, fallback_used=out.fallback_used,
         latency_ms=out.latency_ms)
     reply.guardrail_logs = [GuardrailLog(attempt=g["attempt"], passed=g["passed"], reasons=g["reasons"],

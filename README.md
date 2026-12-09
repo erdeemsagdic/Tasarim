@@ -99,3 +99,29 @@ Precision@K ve Recall@K için veri setindeki `"relevant"` alanına ilgili PDF ve
 
 `backend/.env` içinde örneğin `SA_LLM_MODEL=qwen2.5:7b` yazmak yeterlidir (önce `ollama pull qwen2.5:7b`).
 RTX 3050 Ti (4 GB VRAM) üzerinde 3B–4B modeller GPU'ya sığar; 7B modeller kısmen CPU'da çalışır ve yavaşlar.
+
+## Hibrit mimari: bulut model (Gemini) ve web desteği
+
+Yerel küçük modeller 4 GB ekran kartında ya yavaş (gemma3:4b, %54 CPU'da) ya da düşük kaliteli
+(qwen2.5:3b) kaldığı için dil modeli sağlayıcısı seçilebilir hâle getirildi:
+
+| `SA_LLM_PROVIDER` | Model | Artı | Eksi |
+|---|---|---|---|
+| `gemini` | Google Gemini (Flash) | Birkaç saniyede yanıt, iyi Türkçe, Google arama | Sorular ve ilgili PDF parçaları Google'a gider; kota sınırlı |
+| `ollama` | Yerel (qwen/gemma) | Tamamen yerel ve gizli, internetsiz | Donanıma bağlı: yavaş veya düşük kalite |
+
+Gemini kurulumu (anahtar: <https://aistudio.google.com/apikey>):
+
+```powershell
+.\scripts\gemini_kur.ps1
+```
+
+Betik anahtarı `backend\.env` dosyasına yazar (git'e gönderilmez) ve `scripts\gemini_test.py` ile
+bağlantıyı, kullanılabilir model adlarını ve web aramasını test eder. Embedding (arama) modeli her iki
+durumda da yereldir (bge-m3, CPU); PDF'ler yeniden işlenmez.
+
+**Web desteği:** Kavram sorularında ders materyali web kaynaklarıyla desteklenir (önce Gemini + Google
+arama, kota yoksa Türkçe Vikipedi). Ders materyali önceliklidir; konu materyalde yoksa yanıt bunu açıkça
+belirtir. Problem çözümünde web kullanılmaz, çünkü web'de hazır çözüm bulunabilir (cevap sızıntısı).
+Öğretim elemanı ders ayarlarından web desteğini kapatabilir. Web kaynakları yanıtın altında bağlantı
+olarak gösterilir.

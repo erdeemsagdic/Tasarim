@@ -60,12 +60,28 @@ function MessageBody({ text }) {
 const prettyName = (f) => f.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim()
 
 // Kaynaklar: dosya bazında gruplanmış tek satır; tıklayınca sayfalar ve alıntılar açılır
+function WebSources({ items }) {
+  if (!items.length) return null
+  return (
+    <div className="mt-1 text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span>🌐 <span className="font-medium">Web:</span></span>
+      {items.map(w => (
+        <a key={w.url} href={w.url} target="_blank" rel="noopener noreferrer"
+          className="text-blue-700 hover:underline truncate max-w-[16rem]">{w.title}</a>
+      ))}
+    </div>
+  )
+}
+
 function Sources({ sources }) {
   const [open, setOpen] = useState(false)
   const [page, setPage] = useState(null)
   if (!sources?.length) return null
+  const web = sources.filter(s => s.kind === 'web' && /^https?:\/\//.test(s.url))
+  const pdf = sources.filter(s => s.kind !== 'web')
+  if (!pdf.length) return <div className="mt-2 pt-2 border-t border-slate-100"><WebSources items={web} /></div>
   const files = []
-  for (const s of sources) {
+  for (const s of pdf) {
     let f = files.find(x => x.name === s.file_name)
     if (!f) files.push(f = { name: s.file_name, pages: [] })
     let pg = f.pages.find(x => x.page === s.page)
@@ -83,6 +99,7 @@ function Sources({ sources }) {
         <span className="truncate max-w-[32rem]"><span className="font-medium">Kaynak:</span> {summary}</span>
         <span className="text-slate-400">{open ? '▴' : '▾'}</span>
       </button>
+      <WebSources items={web} />
       {open && (
         <div className="mt-2 space-y-2">
           {files.map(f => (
@@ -159,6 +176,11 @@ export default function ChatView({ course, sessionId, onSessionCreated, onSent }
   const [checkMode, setCheckMode] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [modelLabel, setModelLabel] = useState('Model')
+  useEffect(() => {
+    api.health().then(h => setModelLabel(h.provider === 'gemini' ? `Bulut model (${h.llm_model})` : `Yerel model (${h.llm_model})`))
+      .catch(() => {})
+  }, [])
   const endRef = useRef(null)
 
   useEffect(() => {
@@ -196,7 +218,7 @@ export default function ChatView({ course, sessionId, onSessionCreated, onSent }
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <PageHeader title={course.name} subtitle={`Yerel model · Sokratik mod · ${course.instructor_name}`} />
+      <PageHeader title={course.name} subtitle={`${modelLabel} · Sokratik mod · ${course.instructor_name}`} />
       <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
         {messages.length === 0 && !pending && (
           <div className="max-w-lg mx-auto text-center text-slate-500 text-sm mt-12">
