@@ -14,7 +14,7 @@ def build_judge(s: Settings) -> LLM:
 
 
 def build_embedder(s: Settings) -> Embedder:
-    return OllamaEmbedder(s.ollama_url, s.embed_model, timeout=s.request_timeout_s)
+    return OllamaEmbedder(s.ollama_url, s.embed_model, timeout=s.request_timeout_s, cpu_only=s.embed_on_cpu)
 
 
 __all__ = ["LLM", "Embedder", "ProviderError", "build_llm", "build_judge", "build_embedder"]

@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     llm_model: str = "qwen2.5:3b"
     judge_model: str | None = None  # Boşsa llm_model kullanılır
     embed_model: str = "bge-m3"
+    # Embedding modelini CPU'da çalıştır: 4 GB gibi küçük ekran kartlarında belleği dil modeline bırakır
+    embed_on_cpu: bool = True
     llm_temperature: float = 0.3
     llm_num_ctx: int = 4096
     llm_max_tokens: int = 512

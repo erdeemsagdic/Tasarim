@@ -44,8 +44,10 @@ class OllamaLLM:
 
 
 class OllamaEmbedder:
-    def __init__(self, base_url: str, model: str, *, timeout: float = 180.0, batch_size: int = 16):
+    def __init__(self, base_url: str, model: str, *, timeout: float = 180.0, batch_size: int = 16,
+                 cpu_only: bool = False):
         self.base_url = base_url.rstrip("/")
+        self.cpu_only = cpu_only
         self.name = model
         self.batch_size = batch_size
         self._client = httpx.Client(timeout=timeout)
@@ -55,8 +57,10 @@ class OllamaEmbedder:
         for i in range(0, len(texts), self.batch_size):
             batch = texts[i:i + self.batch_size]
             try:
-                r = self._client.post(f"{self.base_url}/api/embed",
-                                      json={"model": self.name, "input": batch, "keep_alive": "30m"})
+                payload = {"model": self.name, "input": batch, "keep_alive": "30m"}
+                if self.cpu_only:
+                    payload["options"] = {"num_gpu": 0}  # GPU belleğini dil modeline bırak
+                r = self._client.post(f"{self.base_url}/api/embed", json=payload)
                 r.raise_for_status()
                 out.extend(r.json()["embeddings"])
             except (httpx.HTTPError, KeyError, ValueError) as e:
