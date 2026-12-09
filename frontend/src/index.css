@@ -5,6 +5,6 @@
 }
 
 html, body, #root { height: 100%; }
-.msg-body p + p { margin-top: .5rem; }
+.msg-body > * + * { margin-top: .6rem; }
 .msg-body pre { background: #0f172a; color: #e2e8f0; padding: .6rem .8rem; border-radius: .5rem; overflow-x: auto; font-size: .85rem; margin: .4rem 0; }
 .msg-body code { font-family: ui-monospace, Consolas, monospace; }

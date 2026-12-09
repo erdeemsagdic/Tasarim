@@ -15,13 +15,17 @@ MAX_LEVEL = 4
 
 LEVEL_STRATEGY = {
     1: ("Kavramsal hatırlatma",
-        "Problemle ilgili temel kavramı kısaca hatırlat ve öğrenciye problemde neyin verilip neyin istendiğini soran bir soru sor."),
-    2: ("Formül ve yönlendirici soru",
-        "Kullanılacak formül(ler)in genel hâlini SAYI KOYMADAN yaz ve öğrenciye hangi değerleri yerine koyacağını sor."),
-    3: ("Alt adımlara ayırma",
-        "Problemi adımlara ayır, her adımda hangi formülü veya dönüşümü kullanacağını söyle (ör. birim dönüşümü); hesapları öğrenciye bırak ve ilk adımın sonucunu sor."),
+        "Problemde geçen kavramları 1-2 cümleyle, günlük bir dille açıkla ve hangi formül(ler)in "
+        "gerektiğini genel hâliyle yaz (sayı koymadan). Sonra problemde hangi değerlerin verildiğini sor."),
+    2: ("Formül ve değer eşleştirme",
+        "Formül(ler)i genel hâliyle yaz ve her harfin ne anlama geldiğini açıkla. Gerekiyorsa birim "
+        "dönüşümüne dikkat çek (ör. bayt → bit, km → m). Sonra hangi değeri hangi harfin yerine koyacağını sor."),
+    3: ("Adım adım plan",
+        "Çözümü 2-4 kısa adıma böl; her adımda ne yapılacağını ve hangi formülün kullanılacağını yaz. "
+        "Hesapları yapma; ilk adımın sonucunu bulup yazmasını iste."),
     4: ("Güçlendirilmiş ipucu",
-        "Çözüm yolunun tamamını adım adım tarif et ve her adımda kullanılacak formülü yaz, ama HİÇBİR sayısal sonucu verme; öğrenciden hesaplayıp sonucu yazmasını iste."),
+        "Çözüm yolunun tamamını adım adım tarif et, her adımın formülünü ve birim dönüşümünü yaz; "
+        "ama HİÇBİR sayısal sonuç yazma. Hesaplayıp bulduğu sonucu yazmasını iste."),
 }
 
 

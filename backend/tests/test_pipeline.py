@@ -51,8 +51,9 @@ def test_leaking_draft_is_regenerated(setup):
     out = p.respond(inp(Q))
     assert out.blocked and out.regenerations == 1 and not out.fallback_used
     assert out.text.startswith("İvmeyi bulmak")
-    # Yeniden üretimde ihlal gerekçesi modele geri bildirilir
-    assert "ihlal" in llm.calls[1]["messages"][-1]["content"]
+    # Yeniden üretimde gerekçe sistem istemine eklenir; sohbete sahte kullanıcı mesajı eklenmez
+    assert "kabul edilmedi" in llm.calls[1]["messages"][0]["content"]
+    assert llm.calls[1]["messages"][-1]["content"] == llm.calls[0]["messages"][-1]["content"]
 
 
 def test_persistent_leak_falls_back_to_safe_reply(setup):
@@ -126,3 +127,22 @@ def test_formula_hint_allowed_but_computed_value_blocked(setup):
     out2 = p2.respond(inp(Q))
     assert out2.blocked and out2.text == "Hangi formülü kullanırsın?"
     assert "computed_value" in out2.guardrail_log[0]["reasons"][0]
+
+
+def test_meta_text_is_cleaned_or_regenerated(setup):
+    # Kalıp giriş/kapanış paragrafları temizlenir
+    p, _ = setup(["Tabii, yeniden düzenleyelim ve öğrenciye yönlendirici bir soru soralım:\n\n"
+                  "Kuvvet ile ivme arasındaki ilişkiyi hangi yasa anlatır?\n\n"
+                  "Bu şekilde öğrenci temel kavramı hatırlar."])
+    out = p.respond(inp(Q))
+    assert out.text == "Kuvvet ile ivme arasındaki ilişkiyi hangi yasa anlatır?" and not out.blocked
+    # Öğrenciden üçüncü şahıs olarak bahseden taslak yeniden üretilir
+    p2, _ = setup(["Öğrenciye Newton yasasını hatırlatın. Hangi formül?", "Sence hangi yasa kullanılmalı?"])
+    out2 = p2.respond(inp(Q))
+    assert out2.regenerations == 1 and out2.text == "Sence hangi yasa kullanılmalı?"
+
+
+def test_persistent_meta_text_never_shown(setup):
+    p, _ = setup(["Öğrenciye kuvveti hatırlatın?"] * 4, max_regen=1)
+    out = p.respond(inp(Q))
+    assert "Öğrenci" not in out.text and out.fallback_used

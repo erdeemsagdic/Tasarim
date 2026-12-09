@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { Alert, Button, PageHeader } from './ui'
 
-const LEVELS = { 1: 'Kavramsal hatırlatma', 2: 'Yönlendirici soru', 3: 'Alt adımlara ayırma', 4: 'Güçlendirilmiş ipucu' }
+const LEVELS = { 1: 'Kavram ve formül', 2: 'Değerleri eşleştirme', 3: 'Adım adım plan', 4: 'Güçlendirilmiş ipucu' }
 const INTENTS = {
   concept: 'Kavram sorusu', problem: 'Problem çözme', answer_request: 'Doğrudan cevap talebi',
   solution_check: 'Çözüm kontrolü', off_topic: 'Genel', injection: 'Kural dışı istek',
@@ -16,6 +16,33 @@ function stripCitations(text) {
     .replace(/[ \t]+([.,;:!?])/g, '$1')
 }
 
+// **kalın** ve `kod` biçimlendirmesi (HTML kullanmadan, güvenli)
+function Inline({ text }) {
+  return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((t, i) => {
+    if (t.startsWith('**') && t.endsWith('**') && t.length > 4) return <strong key={i}>{t.slice(2, -2)}</strong>
+    if (t.startsWith('`') && t.endsWith('`') && t.length > 2) return <code key={i} className="bg-slate-100 px-1 rounded">{t.slice(1, -1)}</code>
+    return t
+  })
+}
+
+// Formül satırları (ör. "Gecikme = Mesafe / Hız") ayrı ve vurgulu gösterilir
+const FORMULA_RX = /^\s*[^=?\n]{1,60}\s=\s[^=?\n]{1,80}$/
+
+function Paragraph({ para }) {
+  const lines = para.split('\n')
+  return (
+    <div className="space-y-1">
+      {lines.map((ln, k) => {
+        const bullet = ln.match(/^\s*[-*•]\s+(.*)$/)
+        if (bullet) return <div key={k} className="flex gap-2"><span>•</span><span><Inline text={bullet[1]} /></span></div>
+        if (FORMULA_RX.test(ln) && !/\d{2,}/.test(ln))
+          return <div key={k} className="font-mono text-[13px] bg-blue-50 border border-blue-100 rounded px-2 py-1 inline-block"><Inline text={ln.trim()} /></div>
+        return <div key={k}><Inline text={ln} /></div>
+      })}
+    </div>
+  )
+}
+
 // Basit biçimlendirme: ``` kod blokları ve paragraflar
 function MessageBody({ text }) {
   const parts = stripCitations(text).split(/```[^\n]*\n?/)
@@ -24,7 +51,7 @@ function MessageBody({ text }) {
       {parts.map((p, i) => i % 2 === 1
         ? <pre key={i}><code>{p.replace(/\n$/, '')}</code></pre>
         : p.split(/\n{2,}/).filter(Boolean).map((para, j) => (
-          <p key={`${i}-${j}`} className="whitespace-pre-wrap">{para}</p>
+          <Paragraph key={`${i}-${j}`} para={para} />
         )))}
     </div>
   )

@@ -1,4 +1,6 @@
 """Ollama HTTP API istemcileri (yerel, ücretsiz model çalıştırma)."""
+import re
+
 import httpx
 
 from .base import ProviderError
@@ -28,10 +30,13 @@ class OllamaLLM:
         }
         if json_mode:
             payload["format"] = "json"
+        if self.name.startswith(("qwen3", "deepseek-r1")):
+            payload["think"] = False  # düşünme modunu kapat: daha hızlı, düşünce metni sızmaz
         try:
             r = self._client.post(f"{self.base_url}/api/chat", json=payload)
             r.raise_for_status()
-            return r.json()["message"]["content"]
+            # "Düşünen" modeller (qwen3, deepseek-r1) düşünce bölümünü <think> içinde döndürebilir
+            return re.sub(r"<think>.*?</think>", "", r.json()["message"]["content"], flags=re.DOTALL).strip()
         except (httpx.HTTPError, KeyError, ValueError) as e:
             raise ProviderError(f"Dil modeline ulaşılamadı ({self.name}): {e}") from e
 

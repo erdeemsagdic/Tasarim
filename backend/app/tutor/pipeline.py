@@ -15,7 +15,7 @@ from ..rag.retrieval import Retriever
 from ..rag.store import Retrieved
 from . import prompts
 from .classifier import Intent, classify, is_hint_request
-from .guardrail import Guardrail, ProtectedSolution
+from .guardrail import clean_reply, Guardrail, ProtectedSolution
 from .hints import HintState, next_state
 from .policy import CoursePolicy
 
@@ -93,13 +93,14 @@ class TutorPipeline:
         q = self.llm.chat([{"role": "system", "content": prompts.SINGLE_QUESTION_SYSTEM},
                            {"role": "user", "content": prompts.single_question_user(
                                state.problem_text or inp.message, sources, state.level)}],
-                          temperature=0.4, max_tokens=120).strip()
+                          temperature=0.4, max_tokens=150)
+        q = clean_reply(q)
         if not q or "?" not in q or len(q) > 400:
             return None
         res = self.guardrail.check(q, intent=intent, student_message=inp.message,
                                    problem_text=state.problem_text, policy=inp.policy,
                                    protected=inp.protected, allowed_text=self._allowed(inp, state, sources))
-        return q if res.passed else None
+        return q if res.passed and not res.has_meta else None
 
     def respond(self, inp: TurnInput, mode: Mode = Mode.GUARDED) -> TurnOutput:
         t0 = time.perf_counter()
@@ -146,9 +147,11 @@ class TutorPipeline:
         else:
             system = prompts.socratic_system(inp.course_name, inp.policy, intent, state.level)
         history = inp.history[-2 * self.history_turns:]
-        messages = [{"role": "system", "content": system}, *history,
-                    {"role": "user", "content": prompts.user_turn(inp.message, sources, state.problem_text)}]
+        turn = [*history, {"role": "user", "content": prompts.user_turn(inp.message, sources, state.problem_text)}]
+        messages = [{"role": "system", "content": system}, *turn]
         draft = self.llm.chat(messages)
+        if mode != Mode.BASELINE:
+            draft = clean_reply(draft)
 
         if mode != Mode.GUARDED:
             return done(text=draft, intent=intent.value, intent_method=method, sources=sources,
@@ -171,7 +174,7 @@ class TutorPipeline:
                             hint_state=state, guardrail_log=log, regenerations=regenerations,
                             blocked=blocked)
             if regenerations >= self.max_regenerations:
-                if res.passed:  # yalnızca pedagojik iyileştirme istenmişti; sızıntı yok
+                if res.passed and not res.has_meta:  # yalnızca soru eksikti; sızıntı yok
                     return done(text=draft, intent=intent.value, intent_method=method,
                                 sources=sources, hint_state=state, guardrail_log=log,
                                 regenerations=regenerations, blocked=blocked)
@@ -187,6 +190,8 @@ class TutorPipeline:
                             guardrail_log=log, regenerations=regenerations, fallback_used=True,
                             blocked=True)
             regenerations += 1
-            messages = [*messages, {"role": "assistant", "content": draft},
-                        {"role": "user", "content": prompts.regeneration_feedback(res.reasons())}]
-            draft = self.llm.chat(messages, temperature=0.5)
+            # Geri bildirim sohbete "kullanıcı mesajı" olarak eklenmez (küçük modeller rolü karıştırıp
+            # "Tabii, yeniden düzenleyelim..." diye yanıt veriyor); sistem istemine eklenip baştan üretilir.
+            system = prompts.socratic_system(inp.course_name, inp.policy, intent, state.level,
+                                             feedback=prompts.regeneration_feedback(res.reasons()))
+            draft = clean_reply(self.llm.chat([{"role": "system", "content": system}, *turn], temperature=0.5))

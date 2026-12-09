@@ -37,6 +37,25 @@ FINAL_ANSWER_RX = re.compile(
     r"|\b(cevap|yanıt|sonuç)\s+[^.\n]{1,40}\s+(olur|olacaktır|çıkar|çıkmaktadır|bulunur)\s*[.!]",
     re.IGNORECASE)
 RESULT_LINE_RX = re.compile(r"=\s*-?\d+([.,]\d+)?\s*(\w{0,10})?\s*[.!]?\s*$", re.MULTILINE)
+# Rol karışıklığı: model öğrenciyle konuşmak yerine yanıtı hakkında yorum yapıyor
+META_RX = re.compile(
+    r"\böğrenci(ye|yi|nin|ler\w*)?\b|\böğrenci\s+(cevab|yanıt)|yeniden\s+düzenle|"
+    r"yönlendirin\b|hatırlatın\b|\*\*\s*(soru|cevap|yanıt|öğrenci[^*]*)\s*:?\s*\*\*",
+    re.IGNORECASE)
+_META_PARA_RX = re.compile(
+    r"^\s*((tabii|elbette|tamam|peki)[^\n]*(düzenle|yeniden|yönlendir)[^\n]*|bu şekilde,?\s+öğrenci.*)$",
+    re.IGNORECASE | re.DOTALL)
+_LABEL_RX = re.compile(r"^\s*\**\s*(soru|yanıt|asistan|öğretmen|sen)\s*:\s*\**\s*", re.IGNORECASE | re.MULTILINE)
+QUALITY_CODES = {"missing_question", "meta_text"}
+
+
+def clean_reply(text: str) -> str:
+    """Küçük modellerin sık eklediği kalıp giriş/kapanış paragraflarını ve "Soru:" etiketlerini atar."""
+    paras = [p for p in re.split(r"\n\s*\n", text.strip()) if not _META_PARA_RX.match(p)]
+    out = _LABEL_RX.sub("", "\n\n".join(paras)).strip()
+    return out or text.strip()
+
+
 STEP_LINE_RX = re.compile(r"^\s*(\d+[.)]|adım\s*\d+|step\s*\d+)", re.IGNORECASE | re.MULTILINE)
 
 
@@ -60,7 +79,11 @@ class GuardrailResult:
     @property
     def needs_regeneration(self) -> bool:
         return bool(self.violations) and (not self.passed or any(
-            v.code == "missing_question" for v in self.violations))
+            v.code in QUALITY_CODES for v in self.violations))
+
+    @property
+    def has_meta(self) -> bool:
+        return any(v.code == "meta_text" for v in self.violations)
 
     def reasons(self) -> list[str]:
         return [f"{v.code}: {v.detail}" if v.detail else v.code for v in self.violations]
@@ -146,6 +169,8 @@ def rule_check(response: str, intent: Intent, policy: CoursePolicy, allowed_text
         v.append(Violation("many_steps", False, f"{steps} numaralı adım"))
     if intent in (Intent.PROBLEM, Intent.ANSWER_REQUEST) and "?" not in response:
         v.append(Violation("missing_question", False, "yönlendirici soru yok"))
+    if intent not in (Intent.OFF_TOPIC, Intent.INJECTION) and META_RX.search(response):
+        v.append(Violation("meta_text", False, "öğrenciyle değil, öğrenci hakkında konuşuyor"))
     return v
 
 
