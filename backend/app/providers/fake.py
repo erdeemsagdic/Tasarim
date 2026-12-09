@@ -48,8 +48,8 @@ class FakeLLM:
         self.responder = responder
         self.calls: list[dict] = []
 
-    def chat(self, messages, *, temperature=None, json_mode=False, max_tokens=None):
-        self.calls.append({"messages": messages, "json_mode": json_mode})
+    def chat(self, messages, *, temperature=None, json_mode=False, max_tokens=None, schema=None):
+        self.calls.append({"messages": messages, "json_mode": json_mode, "schema": schema})
         if self.responder:
             return self.responder(messages, json_mode)
         if self.script:

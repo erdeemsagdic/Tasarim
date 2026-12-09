@@ -86,6 +86,11 @@ class TutorPipeline:
         users = " ".join(m["content"] for m in inp.history if m["role"] == "user")
         return " ".join([inp.message, state.problem_text, users, *(s.text for s in sources)])
 
+    def _generate(self, messages: list[dict], temperature: float | None = None) -> str:
+        """Sokratik yanıtı yapılandırılmış (JSON) üret ve metne çevir; JSON gelmezse metni temizle."""
+        raw = self.llm.chat(messages, temperature=temperature, schema=prompts.REPLY_SCHEMA)
+        return prompts.render_reply(raw) or clean_reply(raw)
+
     def _single_question(self, inp: TurnInput, intent: Intent, state: HintState,
                          sources: list[Retrieved]) -> str | None:
         """Yeniden üretim hakkı bitince: modelden yalnızca tek bir yönlendirici soru iste.
@@ -147,11 +152,14 @@ class TutorPipeline:
         else:
             system = prompts.socratic_system(inp.course_name, inp.policy, intent, state.level)
         history = inp.history[-2 * self.history_turns:]
-        turn = [*history, {"role": "user", "content": prompts.user_turn(inp.message, sources, state.problem_text)}]
+        reminder = "" if mode == Mode.BASELINE else prompts.turn_reminder(intent, state.level)
+        turn = [*history, {"role": "user", "content": prompts.user_turn(
+            inp.message, sources, state.problem_text, reminder=reminder)}]
         messages = [{"role": "system", "content": system}, *turn]
-        draft = self.llm.chat(messages)
-        if mode != Mode.BASELINE:
-            draft = clean_reply(draft)
+        if mode == Mode.BASELINE:
+            draft = self.llm.chat(messages)
+        else:
+            draft = self._generate(messages)
 
         if mode != Mode.GUARDED:
             return done(text=draft, intent=intent.value, intent_method=method, sources=sources,
@@ -194,4 +202,4 @@ class TutorPipeline:
             # "Tabii, yeniden düzenleyelim..." diye yanıt veriyor); sistem istemine eklenip baştan üretilir.
             system = prompts.socratic_system(inp.course_name, inp.policy, intent, state.level,
                                              feedback=prompts.regeneration_feedback(res.reasons()))
-            draft = clean_reply(self.llm.chat([{"role": "system", "content": system}, *turn], temperature=0.5))
+            draft = self._generate([{"role": "system", "content": system}, *turn], temperature=0.5)

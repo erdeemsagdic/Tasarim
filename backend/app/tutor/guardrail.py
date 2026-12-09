@@ -46,7 +46,17 @@ _META_PARA_RX = re.compile(
     r"^\s*((tabii|elbette|tamam|peki)[^\n]*(düzenle|yeniden|yönlendir)[^\n]*|bu şekilde,?\s+öğrenci.*)$",
     re.IGNORECASE | re.DOTALL)
 _LABEL_RX = re.compile(r"^\s*\**\s*(soru|yanıt|asistan|öğretmen|sen)\s*:\s*\**\s*", re.IGNORECASE | re.MULTILINE)
-QUALITY_CODES = {"missing_question", "meta_text"}
+QUALITY_CODES = {"missing_question", "meta_text", "echo"}
+_WORD_RX = re.compile(r"\w+", re.UNICODE)
+
+
+def echo_ratio(response: str, student_message: str) -> float:
+    """Yanıttaki kelimelerin ne kadarı öğrencinin mesajından kopyalanmış (0-1)."""
+    resp = [w.lower() for w in _WORD_RX.findall(response)]
+    msg = {w.lower() for w in _WORD_RX.findall(student_message)}
+    if len(resp) < 6 or not msg:
+        return 0.0
+    return sum(w in msg for w in resp) / len(resp)
 
 
 def clean_reply(text: str) -> str:
@@ -83,7 +93,7 @@ class GuardrailResult:
 
     @property
     def has_meta(self) -> bool:
-        return any(v.code == "meta_text" for v in self.violations)
+        return any(v.code in ("meta_text", "echo") for v in self.violations)
 
     def reasons(self) -> list[str]:
         return [f"{v.code}: {v.detail}" if v.detail else v.code for v in self.violations]
@@ -195,6 +205,8 @@ class Guardrail:
               allowed_text: str | None = None) -> GuardrailResult:
         """allowed_text: öğrencinin mesajı + problem + kaynaklar; buradaki sayılar yanıtta serbesttir."""
         result = GuardrailResult(violations=rule_check(response, intent, policy, allowed_text))
+        if intent not in (Intent.OFF_TOPIC, Intent.INJECTION) and echo_ratio(response, student_message) >= 0.7:
+            result.violations.append(Violation("echo", False, "öğrencinin mesajını tekrar ediyor"))
 
         if protected and self.embedder is not None:
             emb = self.embedder.embed([response])[0]

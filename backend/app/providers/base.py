@@ -17,6 +17,7 @@ class LLM(Protocol):
         temperature: float | None = None,
         json_mode: bool = False,
         max_tokens: int | None = None,
+        schema: dict | None = None,  # JSON şeması verilirse çıktı bu yapıya zorlanır
     ) -> str: ...
 
 

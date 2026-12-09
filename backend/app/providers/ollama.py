@@ -16,7 +16,7 @@ class OllamaLLM:
         self.max_tokens = max_tokens
         self._client = httpx.Client(timeout=timeout)
 
-    def chat(self, messages, *, temperature=None, json_mode=False, max_tokens=None) -> str:
+    def chat(self, messages, *, temperature=None, json_mode=False, max_tokens=None, schema=None) -> str:
         payload = {
             "model": self.name,
             "messages": messages,
@@ -28,7 +28,9 @@ class OllamaLLM:
                 "num_predict": max_tokens or self.max_tokens,
             },
         }
-        if json_mode:
+        if schema is not None:
+            payload["format"] = schema  # Ollama yapılandırılmış çıktı
+        elif json_mode:
             payload["format"] = "json"
         if self.name.startswith(("qwen3", "deepseek-r1")):
             payload["think"] = False  # düşünme modunu kapat: daha hızlı, düşünce metni sızmaz

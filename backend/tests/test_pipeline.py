@@ -146,3 +146,25 @@ def test_persistent_meta_text_never_shown(setup):
     p, _ = setup(["Öğrenciye kuvveti hatırlatın?"] * 4, max_regen=1)
     out = p.respond(inp(Q))
     assert "Öğrenci" not in out.text and out.fallback_used
+
+
+def test_structured_reply_is_rendered(setup):
+    import json
+    raw = json.dumps({"aciklama": "İvme, hızın ne kadar hızlı değiştiğini gösterir.",
+                      "formuller": ["İvme = Net kuvvet / Kütle"], "adimlar": [],
+                      "soru": "Soruda net kuvvet ve kütle olarak hangi değerler verilmiş"}, ensure_ascii=False)
+    p, llm = setup([raw])
+    out = p.respond(inp(Q))
+    assert out.text == ("İvme, hızın ne kadar hızlı değiştiğini gösterir.\n\nİvme = Net kuvvet / Kütle\n\n"
+                        "Soruda net kuvvet ve kütle olarak hangi değerler verilmiş?")
+    assert not out.blocked and llm.calls[0]["schema"] is not None
+
+
+def test_echoed_question_is_never_shown(setup):
+    echo = "Soruyor: " + Q
+    p, _ = setup([echo, "Newton'un ikinci yasasını hatırla. Sence hangi formül işine yarar?"])
+    out = p.respond(inp(Q))
+    assert out.regenerations == 1 and out.text.startswith("Newton")
+    p2, _ = setup([echo] * 4, max_regen=1)
+    out2 = p2.respond(inp(Q))
+    assert Q not in out2.text and out2.fallback_used
