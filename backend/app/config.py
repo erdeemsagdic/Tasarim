@@ -40,7 +40,7 @@ class Settings(BaseSettings):
 
     # --- Sokratik / Guardrail ---
     max_regenerations: int = 2
-    history_turns: int = 6
+    history_turns: int = 3  # küçük modeller uzun geçmişi kopyalama eğiliminde
     new_problem_similarity: float = 0.55
     protected_similarity: float = 0.80
     use_llm_classifier: bool = True

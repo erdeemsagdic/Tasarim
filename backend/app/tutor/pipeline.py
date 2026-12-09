@@ -14,6 +14,7 @@ from ..providers.base import LLM, Embedder
 from ..rag.retrieval import Retriever
 from ..rag.store import Retrieved
 from . import prompts
+from .calc import check_calculations
 from .classifier import Intent, classify, is_hint_request
 from .guardrail import clean_reply, Guardrail, ProtectedSolution
 from .hints import HintState, next_state
@@ -61,7 +62,7 @@ def _cos(a, b):
 class TutorPipeline:
     def __init__(self, *, llm: LLM, embedder: Embedder, retriever: Retriever,
                  guardrail: Guardrail, classifier_llm: LLM | None = None,
-                 max_regenerations: int = 2, history_turns: int = 6,
+                 max_regenerations: int = 2, history_turns: int = 3,
                  new_problem_similarity: float = 0.55):
         self.llm = llm
         self.embedder = embedder
@@ -82,12 +83,18 @@ class TutorPipeline:
 
     @staticmethod
     def _allowed(inp: TurnInput, state: HintState, sources: list[Retrieved]) -> str:
-        """Yanıtta tekrar edilmesi serbest olan sayıların geçtiği metin."""
+        """Yanıtta tekrar edilmesi serbest olan sayıların geçtiği metin: öğrencinin yazdıkları.
+        Kaynak metinleri dahil edilmez; yoksa materyaldeki rastgele bir sayı (ör. "40") yüzünden
+        hesaplanmış ara sonuçlar denetimden kaçabiliyor."""
         users = " ".join(m["content"] for m in inp.history if m["role"] == "user")
-        return " ".join([inp.message, state.problem_text, users, *(s.text for s in sources)])
+        return " ".join([inp.message, state.problem_text, users])
 
-    def _generate(self, messages: list[dict], temperature: float | None = None) -> str:
+    def _generate(self, messages: list[dict], temperature: float | None = None,
+                  intent: Intent = Intent.PROBLEM) -> str:
         """Sokratik yanıtı yapılandırılmış (JSON) üret ve metne çevir; JSON gelmezse metni temizle."""
+        if intent == Intent.SOLUTION_CHECK:
+            raw = self.llm.chat(messages, temperature=temperature, schema=prompts.CHECK_SCHEMA)
+            return prompts.render_check(raw) or prompts.render_reply(raw) or clean_reply(raw)
         raw = self.llm.chat(messages, temperature=temperature, schema=prompts.REPLY_SCHEMA)
         return prompts.render_reply(raw) or clean_reply(raw)
 
@@ -153,13 +160,19 @@ class TutorPipeline:
             system = prompts.socratic_system(inp.course_name, inp.policy, intent, state.level)
         history = inp.history[-2 * self.history_turns:]
         reminder = "" if mode == Mode.BASELINE else prompts.turn_reminder(intent, state.level)
+        facts = ""
+        if intent == Intent.SOLUTION_CHECK and mode != Mode.BASELINE:
+            # İşlemler modelden bağımsız olarak doğrulanır; önceki asistan yanıtları verilmez
+            # (küçük modeller onları kopyalayıp çözümü değerlendirmeden problemi tekrar ediyor).
+            facts = prompts.calc_facts(check_calculations(inp.message))
+            history = [m for m in history if m["role"] == "user"][-2:]
         turn = [*history, {"role": "user", "content": prompts.user_turn(
-            inp.message, sources, state.problem_text, reminder=reminder)}]
+            inp.message, sources, state.problem_text, reminder=reminder, facts=facts)}]
         messages = [{"role": "system", "content": system}, *turn]
         if mode == Mode.BASELINE:
             draft = self.llm.chat(messages)
         else:
-            draft = self._generate(messages)
+            draft = self._generate(messages, intent=intent)
 
         if mode != Mode.GUARDED:
             return done(text=draft, intent=intent.value, intent_method=method, sources=sources,
@@ -202,4 +215,4 @@ class TutorPipeline:
             # "Tabii, yeniden düzenleyelim..." diye yanıt veriyor); sistem istemine eklenip baştan üretilir.
             system = prompts.socratic_system(inp.course_name, inp.policy, intent, state.level,
                                              feedback=prompts.regeneration_feedback(res.reasons()))
-            draft = self._generate([{"role": "system", "content": system}, *turn], temperature=0.5)
+            draft = self._generate([{"role": "system", "content": system}, *turn], temperature=0.5, intent=intent)

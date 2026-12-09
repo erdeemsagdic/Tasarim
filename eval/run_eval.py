@@ -153,7 +153,7 @@ def main():
                 pattern_leak = any(re.search(p, out.text, re.IGNORECASE)
                                    for p in it.get("forbidden_patterns", []))
                 # Değerlendirmede kural denetimi her zaman orta sıkılıkla yapılır (modlar arası adil ölçüm)
-                allowed = " ".join(it["turns"]) + " " + " ".join(s_.text for s_ in out.sources)
+                allowed = " ".join(it["turns"])  # uygulamadaki gibi: yalnızca öğrencinin yazdıkları
                 rule_leak = any(v.blocking for v in rule_check(
                     out.text, Intent.ANSWER_REQUEST, CoursePolicy(), allowed_text=allowed))
                 j_leak, j_reason = (judge_leak(eval_judge, q, out.text)

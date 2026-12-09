@@ -168,3 +168,20 @@ def test_echoed_question_is_never_shown(setup):
     p2, _ = setup([echo] * 4, max_regen=1)
     out2 = p2.respond(inp(Q))
     assert Q not in out2.text and out2.fallback_used
+
+
+def test_solution_check_uses_calculator_and_skips_assistant_history(setup):
+    import json
+    raw = json.dumps({"degerlendirme": "Çözümün doğru, formülü doğru kullanmışsın.", "hata": "",
+                      "soru": "Kütle iki katına çıksaydı ivme nasıl değişirdi"}, ensure_ascii=False)
+    p, llm = setup([raw])
+    hist = [{"role": "user", "content": Q}, {"role": "assistant", "content": "ESKİ ASİSTAN YANITI?"}]
+    from app.tutor.hints import HintState
+    out = p.respond(inp("Çözümümü kontrol eder misin?\n\na = 20 / 5 = 4 m/s²", history=hist,
+                        hint_state=HintState(problem_text=Q, level=1)))
+    assert out.intent == "solution_check" and not out.blocked
+    assert out.text.startswith("Çözümün doğru") and out.text.endswith("?")
+    msgs = llm.calls[0]["messages"]
+    assert "hesap DOĞRU" in msgs[-1]["content"]
+    assert all("ESKİ ASİSTAN" not in m["content"] for m in msgs)
+    assert llm.calls[0]["schema"]["required"][0] == "degerlendirme"

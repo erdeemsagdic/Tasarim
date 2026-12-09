@@ -188,3 +188,13 @@ def test_low_strictness_skips_computed_value_rule():
     allowed = "5 kg kütleye 20 N kuvvet"
     assert "computed_value" not in {v.code for v in rule_check(resp, Intent.PROBLEM, low, allowed_text=allowed)}
     assert "computed_value" in {v.code for v in rule_check(resp, Intent.PROBLEM, POLICY, allowed_text=allowed)}
+
+
+def test_calculation_checker_is_model_independent():
+    from app.tutor.calc import check_calculations
+    r = check_calculations("İletim: 5×8×10⁶ / 10⁷ = 4 s · Yayılım: 3×10⁶ / 2×10⁸ = 15 ms")
+    assert [c.ok for c in r] == [True, True]  # 15 ms = 0,015 s (birim öneki dikkate alınır)
+    assert [c.ok for c in check_calculations("a = 20 / 5 = 5 m/s²")] == [False]
+    assert [c.ok for c in check_calculations("2^10 = 1024 ve 3x10^6/2x10^8=0,015 s")] == [True, True]
+    assert check_calculations("Formül: gecikme = mesafe / hız") == []
+    assert check_calculations("__import__('os') = 3") == []  # yalnızca aritmetik değerlendirilir
