@@ -198,3 +198,8 @@ def test_calculation_checker_is_model_independent():
     assert [c.ok for c in check_calculations("2^10 = 1024 ve 3x10^6/2x10^8=0,015 s")] == [True, True]
     assert check_calculations("Formül: gecikme = mesafe / hız") == []
     assert check_calculations("__import__('os') = 3") == []  # yalnızca aritmetik değerlendirilir
+
+
+def test_hint_requests_never_off_topic():
+    assert classify_rules("Bir ipucu verir misin?") == Intent.PROBLEM
+    assert classify_rules("takıldım") == Intent.PROBLEM

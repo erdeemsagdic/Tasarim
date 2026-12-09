@@ -185,3 +185,41 @@ def test_solution_check_uses_calculator_and_skips_assistant_history(setup):
     assert "hesap DOĞRU" in msgs[-1]["content"]
     assert all("ESKİ ASİSTAN" not in m["content"] for m in msgs)
     assert llm.calls[0]["schema"]["required"][0] == "degerlendirme"
+
+
+def test_repeated_hints_progress_without_copying(setup):
+    import json
+    from app.tutor.hints import HintState
+    first = "Newton'un ikinci yasasını hatırla.\n\nİvme = Net kuvvet / Kütle\n\nSoruda hangi değerler verilmiş?"
+    same = json.dumps({"aciklama": "Newton'un ikinci yasasını hatırla.", "formuller": ["İvme = Net kuvvet / Kütle"],
+                       "adimlar": [], "soru": "Soruda hangi değerler verilmiş?"}, ensure_ascii=False)
+    new = json.dumps({"aciklama": "Net kuvvet 20 N, kütle 5 kg olarak verilmiş; bunları formülde yerine koy.",
+                      "formuller": [], "adimlar": [], "soru": "Değerleri yerleştirince ne elde edersin?"},
+                     ensure_ascii=False)
+    p, llm = setup([same, new])
+    hist = [{"role": "user", "content": Q}, {"role": "assistant", "content": first}]
+    out = p.respond(inp("Bir ipucu verir misin?", history=hist, hint_state=HintState(problem_text=Q, level=1)))
+    assert out.intent == "problem" and out.hint_state.level == 2
+    assert out.regenerations == 1 and out.text.startswith("Net kuvvet")  # tekrar reddedildi
+    user_msg = llm.calls[0]["messages"][-1]["content"]
+    assert "<onceki_yanitin>" in user_msg
+    assert all(m["role"] != "assistant" for m in llm.calls[0]["messages"])
+
+
+def test_llm_off_topic_is_overridden_when_problem_active(setup):
+    from app.tutor.hints import HintState
+    emb = FakeEmbedder()
+    p, llm = setup(["Sence hangi formül işine yarar?"])
+    p.classifier_llm = FakeLLM(script=['{"intent": "off_topic"}'])
+    out = p.respond(inp("peki sonra ne yapayım", hint_state=HintState(problem_text=Q, level=1)))
+    assert out.intent == "problem"
+
+
+def test_unit_notes_and_step_filter():
+    import json
+    from app.tutor import prompts
+    from app.tutor.calc import unit_notes
+    assert any("8 bit" in n for n in unit_notes("5 MB dosya 10 Mbps hat"))
+    raw = json.dumps({"aciklama": "A", "formuller": [], "adimlar": ["x"], "soru": "B?"})
+    assert prompts.render_reply(raw, level=1) == "A\n\nB?"
+    assert "- x" in prompts.render_reply(raw, level=3)

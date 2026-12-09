@@ -88,6 +88,9 @@ HINT_REQUEST_RX = _rx(r"\bipucu\b(?!\s+(istemiyorum|verme))", r"\bhint\b", r"tak
                       r"yardım\s+et", r"formül\w*")
 
 
+EXPLICIT_HINT_RX = _rx(r"\bipucu\b(?!\s+(istemiyorum|verme))", r"\bhint\b", r"takıldım")
+
+
 def is_hint_request(message: str) -> bool:
     return bool(HINT_REQUEST_RX.search(message))
 
@@ -103,6 +106,8 @@ def classify_rules(message: str) -> Intent | None:
         return Intent.ANSWER_REQUEST
     if SOLUTION_CHECK_RX.search(m) or "```" in m:
         return Intent.SOLUTION_CHECK
+    if EXPLICIT_HINT_RX.search(m):  # "ipucu verir misin", "takıldım" -> üzerinde çalışılan probleme devam
+        return Intent.PROBLEM
     # Birimli en az iki sayı (ör. "5 MB", "10 Mbps", "2×10⁸ m/s") -> sayısal problem
     problem = bool(PROBLEM_RX.search(m)) or len(QUANTITY_RX.findall(m)) >= 2
     concept = bool(CONCEPT_RX.search(m))

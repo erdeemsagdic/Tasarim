@@ -78,6 +78,12 @@ CHECK_FORMAT = """ÇIKTI BİÇİMİ: Yalnızca şu alanları olan bir JSON nesne
   pekiştiren bir soru (ör. "Mesafe iki katına çıksaydı hangi gecikme değişirdi?")."""
 
 
+def unit_facts(notes: list[str]) -> str:
+    if not notes:
+        return ""
+    return "<birim_uyarilari>\n" + "\n".join("- " + n for n in notes) + "\n</birim_uyarilari>\n\n"
+
+
 def calc_facts(checks) -> str:
     if not checks:
         return ""
@@ -109,7 +115,7 @@ def _as_list(x) -> list[str]:
     return [str(i).strip() for i in (x or []) if str(i).strip()]
 
 
-def render_reply(raw: str) -> str | None:
+def render_reply(raw: str, level: int = 4) -> str | None:
     """Yapılandırılmış yanıtı öğrenciye gösterilecek metne çevirir; JSON değilse None."""
     import json
     try:
@@ -124,7 +130,7 @@ def render_reply(raw: str) -> str | None:
     formulas = _as_list(d.get("formuller"))
     if formulas:
         parts.append("\n".join(formulas))
-    steps = _as_list(d.get("adimlar"))
+    steps = _as_list(d.get("adimlar")) if level >= 3 else []  # ilk seviyelerde adım listesi yok
     if steps:
         parts.append("\n".join(f"- {st.lstrip('-•* ').strip()}" for st in steps))
     q = str(d.get("soru", "")).strip()
@@ -162,11 +168,13 @@ def socratic_system(course_name: str, policy: CoursePolicy, intent: Intent, leve
                 "dönüşümleri doğru mu, (3) işlemleri doğru mu (<islem_kontrolu> varsa ona güven). "
                 "Hata varsa yalnızca hatanın YERİNİ göster; doğru sonucu yazma.")
     else:
-        name, how = LEVEL_STRATEGY[max(1, level)]
+        name, how, ask = LEVEL_STRATEGY[max(1, level)]
         insist = (" Öğrenci cevabı doğrudan istiyor: cevabı veremeyeceğini tek cümleyle nazikçe söyle, "
                   "sonra yardım etmeye devam et." if intent == Intent.ANSWER_REQUEST else "")
+        steps = ("" if level >= 3 else ' "adimlar" alanını boş bırak.')
         task = (f"Öğrenci bir problem üzerinde çalışıyor. Cevabı söylemeden, kendisinin bulmasına yardım et. "
-                f"Bu yanıtta yapacağın şey ({name}): {how}{insist}")
+                f"İpucu seviyesi {max(1, level)}/4 ({name}): {how}{steps} Sondaki soru: {ask}{insist} "
+                f"Problemin metnini tekrar yazma; öğrenci onu zaten biliyor.")
 
     fb = (f"\n\nDİKKAT: Önceki yanıtın şu nedenle kabul edilmedi: {feedback}. Bu hatayı tekrarlama."
           if feedback else "")
@@ -177,9 +185,12 @@ def socratic_system(course_name: str, policy: CoursePolicy, intent: Intent, leve
 
 
 def user_turn(message: str, sources: list[Retrieved], problem_text: str = "", reminder: str = "",
-              facts: str = "") -> str:
+              facts: str = "", previous_reply: str = "") -> str:
     prob = (f"<uzerinde_calisilan_problem>\n{problem_text}\n</uzerinde_calisilan_problem>\n\n"
             if problem_text and problem_text != message else "")
+    if previous_reply:
+        facts += ("<onceki_yanitin>\n" + previous_reply[:700] + "\n</onceki_yanitin>\n"
+                  "Bunları zaten söyledin; TEKRAR ETME, bir sonraki adıma geç ve yeni bilgi ver.\n\n")
     tail = f"\n\n({reminder})" if reminder else ""
     return (f"<kaynaklar>\n{format_sources(sources)}\n</kaynaklar>\n\n{prob}{facts}"
             f"Öğrenci mesajı: {message}{tail}")
@@ -192,7 +203,8 @@ def turn_reminder(intent: Intent, level: int) -> str:
     elif intent == Intent.SOLUTION_CHECK:
         what = "öğrencinin çözümünü değerlendir (problemi tekrar yazma, doğru sonucu yazma)"
     else:
-        what = LEVEL_STRATEGY[max(1, level)][0].lower() + "; hesap yapma, sonucu yazma"
+        name, _how, ask = LEVEL_STRATEGY[max(1, level)]
+        what = f"ipucu seviyesi {max(1, level)} ({name.lower()}); hesap yapma; sondaki soru: {ask.lower()}"
     return f"Görevin: {what}. Soruyu tekrar etme. Yalnızca JSON döndür."
 
 
@@ -204,6 +216,7 @@ _REASON_TEXT = {
     "missing_question": "yanıtın öğrenciye yöneltilmiş bir soruyla bitmedi",
     "meta_text": "öğrenciyle konuşmak yerine kendi yanıtın hakkında yorum yaptın veya öğrenciden üçüncü şahıs olarak bahsettin",
     "echo": "öğrencinin sorusunu açıklama yapmadan tekrar ettin",
+    "repeat": "önceki yanıtını neredeyse aynen tekrar ettin; yeni bir ipucu vermedin",
     "result_line": "sonuç satırı yazdın",
     "many_steps": "çözümü baştan sona adım adım verdin",
 }

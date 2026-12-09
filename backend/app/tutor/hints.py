@@ -13,19 +13,25 @@ from .classifier import Intent
 
 MAX_LEVEL = 4
 
+# (ad, ne yapılacak, sonda sorulacak soru türü, adım listesi kullanılsın mı)
 LEVEL_STRATEGY = {
-    1: ("Kavramsal hatırlatma",
-        "Problemde geçen kavramları 1-2 cümleyle, günlük bir dille açıkla ve hangi formül(ler)in "
-        "gerektiğini genel hâliyle yaz (sayı koymadan). Sonra problemde hangi değerlerin verildiğini sor."),
-    2: ("Formül ve değer eşleştirme",
-        "Formül(ler)i genel hâliyle yaz ve her harfin ne anlama geldiğini açıkla. Gerekiyorsa birim "
-        "dönüşümüne dikkat çek (ör. bayt → bit, km → m). Sonra hangi değeri hangi harfin yerine koyacağını sor."),
+    1: ("Kavram ve formül",
+        "Problemde geçen kavramları 1-2 cümleyle, günlük bir dille açıkla ve gereken formül(ler)i genel "
+        "hâliyle yaz (sayı koymadan).",
+        "Problemde hangi değerlerin verildiğini sor."),
+    2: ("Değerleri eşleştirme",
+        "Formüldeki her harfin ne anlama geldiğini açıkla ve sorudaki hangi değerin hangi harfe karşılık "
+        "geldiğini göster. <birim_uyarilari> varsa birim dönüşümüne mutlaka dikkat çek; dönüşümün NASIL "
+        "yapılacağını söyle ama sonucunu yazma.",
+        "Birim dönüşümünü yapıp değerleri formüle yerleştirmesini iste."),
     3: ("Adım adım plan",
         "Çözümü 2-4 kısa adıma böl; her adımda ne yapılacağını ve hangi formülün kullanılacağını yaz. "
-        "Hesapları yapma; ilk adımın sonucunu bulup yazmasını iste."),
+        "Hesapları yapma.",
+        "İlk adımı hesaplayıp sonucunu yazmasını iste."),
     4: ("Güçlendirilmiş ipucu",
-        "Çözüm yolunun tamamını adım adım tarif et, her adımın formülünü ve birim dönüşümünü yaz; "
-        "ama HİÇBİR sayısal sonuç yazma. Hesaplayıp bulduğu sonucu yazmasını iste."),
+        "Çözüm yolunun tamamını adım adım tarif et, her adımın formülünü ve birim dönüşümünü yaz; ama HİÇBİR "
+        "sayısal sonuç yazma.",
+        "Hesapladığı sonuçları yazmasını, birlikte kontrol edeceğinizi söyle."),
 }
 
 

@@ -103,3 +103,27 @@ def check_calculations(text: str) -> list[CalcCheck]:
             ok = any(abs(claimed * f - computed) <= 0.01 * max(abs(computed), 1e-12) for f in _scales(unit))
             out.append(CalcCheck(expr, f"{m.group('val')} {unit}".strip(), computed, ok))
     return out
+
+
+# --- Birim uyumsuzluğu uyarıları (dersten bağımsız) ---
+# Aynı büyüklüğün farklı birimlerde verildiği durumlar öğrencilerin en sık hata yaptığı yerdir.
+# Uyarı yalnızca "dikkat et" der; dönüşümün sonucunu vermez.
+_UNIT_FAMILIES = [
+    ("veri miktarı", {"bayt": r"\b\d[\d.,]*\s*(?:[kKMGT]i?B|bayt|byte)\b",
+                      "bit": r"\b\d[\d.,]*\s*(?:[kKMGT]?bps|[kKMGT]?bit|b/s)\b"},
+     "Veri boyutu bayt (B), hız ise bit/saniye (bps) cinsinden verilmiş: 1 bayt = 8 bit."),
+    ("uzunluk", {"km": r"\b\d[\d.,]*\s*km\b", "m": r"(?:\bm/s\b|\b\d[\d.,]*\s*m\b)"},
+     "Mesafe km, hız m/s cinsinden: aynı birime çevirmen gerekir (1 km = 1000 m)."),
+    ("kütle", {"g": r"\b\d[\d.,]*\s*g\b", "kg": r"\b\d[\d.,]*\s*kg\b|\bN\b"},
+     "Kütle gram ile kilogram birlikte geçiyor: 1 kg = 1000 g."),
+    ("zaman", {"dk": r"\b\d[\d.,]*\s*(?:dk|dakika|saat|sa)\b", "s": r"\b\d[\d.,]*\s*(?:s|sn|saniye)\b|/s\b"},
+     "Süreler farklı birimlerde: hepsini saniyeye çevirmeyi unutma."),
+]
+
+
+def unit_notes(text: str) -> list[str]:
+    notes = []
+    for _name, kinds, note in _UNIT_FAMILIES:
+        if all(re.search(rx, text) for rx in kinds.values()):
+            notes.append(note)
+    return notes

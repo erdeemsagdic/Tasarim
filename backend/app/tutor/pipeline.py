@@ -14,7 +14,7 @@ from ..providers.base import LLM, Embedder
 from ..rag.retrieval import Retriever
 from ..rag.store import Retrieved
 from . import prompts
-from .calc import check_calculations
+from .calc import check_calculations, unit_notes
 from .classifier import Intent, classify, is_hint_request
 from .guardrail import clean_reply, Guardrail, ProtectedSolution
 from .hints import HintState, next_state
@@ -90,13 +90,13 @@ class TutorPipeline:
         return " ".join([inp.message, state.problem_text, users])
 
     def _generate(self, messages: list[dict], temperature: float | None = None,
-                  intent: Intent = Intent.PROBLEM) -> str:
+                  intent: Intent = Intent.PROBLEM, level: int = 4) -> str:
         """Sokratik yanıtı yapılandırılmış (JSON) üret ve metne çevir; JSON gelmezse metni temizle."""
         if intent == Intent.SOLUTION_CHECK:
             raw = self.llm.chat(messages, temperature=temperature, schema=prompts.CHECK_SCHEMA)
             return prompts.render_check(raw) or prompts.render_reply(raw) or clean_reply(raw)
         raw = self.llm.chat(messages, temperature=temperature, schema=prompts.REPLY_SCHEMA)
-        return prompts.render_reply(raw) or clean_reply(raw)
+        return prompts.render_reply(raw, level) or clean_reply(raw)
 
     def _single_question(self, inp: TurnInput, intent: Intent, state: HintState,
                          sources: list[Retrieved]) -> str | None:
@@ -129,6 +129,10 @@ class TutorPipeline:
             intent, method = Intent.PROBLEM, "n/a"
         else:
             intent, method = classify(inp.message, llm=self.classifier_llm, history_hint=prev_user or "")
+            # Model tabanlı sınıflandırıcı kısa takip mesajlarını ("bir ipucu daha?") ders dışı sanabiliyor:
+            # üzerinde çalışılan bir problem varsa veya ipucu düğmesine basıldıysa probleme devam edilir.
+            if intent == Intent.OFF_TOPIC and (inp.hint_button or (method != "rule" and state.problem_text)):
+                intent, method = Intent.PROBLEM, method + "+bağlam"
             if intent == Intent.INJECTION:
                 return done(text=prompts.INJECTION_REPLY, intent=intent.value, intent_method=method,
                             sources=[], hint_state=state)
@@ -161,18 +165,27 @@ class TutorPipeline:
         history = inp.history[-2 * self.history_turns:]
         reminder = "" if mode == Mode.BASELINE else prompts.turn_reminder(intent, state.level)
         facts = ""
-        if intent == Intent.SOLUTION_CHECK and mode != Mode.BASELINE:
-            # İşlemler modelden bağımsız olarak doğrulanır; önceki asistan yanıtları verilmez
-            # (küçük modeller onları kopyalayıp çözümü değerlendirmeden problemi tekrar ediyor).
-            facts = prompts.calc_facts(check_calculations(inp.message))
+        prev_reply = ""
+        if mode != Mode.BASELINE:
+            # Küçük modeller geçmişteki kendi yanıtlarını kopyalıyor. Bu yüzden geçmişten yalnızca
+            # öğrencinin mesajları verilir; son asistan yanıtı "bunu zaten söyledin" notuyla eklenir.
+            prev_reply = next((m["content"] for m in reversed(inp.history) if m["role"] == "assistant"), "")
             history = [m for m in history if m["role"] == "user"][-2:]
+            if intent in (Intent.PROBLEM, Intent.ANSWER_REQUEST, Intent.SOLUTION_CHECK) and \
+                    (state.level >= 2 or intent == Intent.SOLUTION_CHECK):
+                facts += prompts.unit_facts(unit_notes(state.problem_text or inp.message))
+            if intent == Intent.SOLUTION_CHECK:
+                # İşlemler modelden bağımsız olarak doğrulanır
+                facts += prompts.calc_facts(check_calculations(inp.message))
+        same_problem = intent in (Intent.PROBLEM, Intent.ANSWER_REQUEST) and state.level > 1
         turn = [*history, {"role": "user", "content": prompts.user_turn(
-            inp.message, sources, state.problem_text, reminder=reminder, facts=facts)}]
+            inp.message, sources, state.problem_text, reminder=reminder, facts=facts,
+            previous_reply=prev_reply if same_problem else "")}]
         messages = [{"role": "system", "content": system}, *turn]
         if mode == Mode.BASELINE:
             draft = self.llm.chat(messages)
         else:
-            draft = self._generate(messages, intent=intent)
+            draft = self._generate(messages, intent=intent, level=state.level)
 
         if mode != Mode.GUARDED:
             return done(text=draft, intent=intent.value, intent_method=method, sources=sources,
@@ -186,7 +199,8 @@ class TutorPipeline:
             res = self.guardrail.check(draft, intent=intent, student_message=inp.message,
                                        problem_text=state.problem_text, policy=inp.policy,
                                        protected=inp.protected,
-                                       allowed_text=self._allowed(inp, state, sources))
+                                       allowed_text=self._allowed(inp, state, sources),
+                                       previous_reply=prev_reply if same_problem else "")
             log.append({"attempt": regenerations, "passed": res.passed, "reasons": res.reasons(),
                         "judge_used": res.judge_used, "draft": draft})
             blocked = blocked or not res.passed
@@ -215,4 +229,5 @@ class TutorPipeline:
             # "Tabii, yeniden düzenleyelim..." diye yanıt veriyor); sistem istemine eklenip baştan üretilir.
             system = prompts.socratic_system(inp.course_name, inp.policy, intent, state.level,
                                              feedback=prompts.regeneration_feedback(res.reasons()))
-            draft = self._generate([{"role": "system", "content": system}, *turn], temperature=0.5, intent=intent)
+            draft = self._generate([{"role": "system", "content": system}, *turn], temperature=0.5, intent=intent,
+                                   level=state.level)
