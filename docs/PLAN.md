@@ -25,3 +25,18 @@
 11. **Dolaylı istem enjeksiyonu önlemi:** kaynak metinler ayraç içinde veri olarak verilir; içlerindeki talimatlar uygulanmaz.
 12. **Biçim düzeltmeleri:** bozuk tablolar (3.1, 3.2, 3.4), gereksinim numaraları (FG-01…, FOG-01…), Gantt şekil numarası, boş başlıklar.
 13. **Kaynakça:** Favero (2025, CCIS) sürümü; GuideEval DOI biçimi (`10.18653/v1/...`); 1. rapordaki Liu (2026), Okpara (2026), Maier (2026) geri eklenecek.
+
+## 3. rapora girecek mimari değişiklikler (9–13 Aralık, gözleme dayalı)
+
+| Gözlenen sorun (yerel qwen2.5:3b / gemma3:4b) | Yapılan değişiklik |
+|---|---|
+| 3B model soruyu geri yazıyor, rol karıştırıyor ("Tabii, yeniden düzenleyelim…") | Yapılandırılmış (JSON) yanıt: açıklama / formüller / adımlar / soru; metni kod birleştirir. meta_text, echo, repeat kuralları |
+| Ardışık ipuçları aynı | Geçmişten yalnızca öğrenci mesajları; önceki yanıt "tekrar etme" notuyla; seviyeye özgü soru türü |
+| Hesaplanmış ara sonuç sızıntısı ("40 × 10^6 bit") | computed_value kuralı: öğrencinin yazmadığı birimli sayı/"= sayı" engellenir |
+| gemma3:4b %54 CPU → 60–250 sn | Hibrit mimari: Gemini (bulut) varsayılan, Ollama "gizli mod"; 503'te yedek Gemini modellerine geçiş |
+| Yanıt yalnızca PDF'e bağlı | Kavram sorularında web desteği (Gemini+Google arama → Vikipedi yedeği, ilgililik süzgeci); problemde web kapalı (sızıntı riski) |
+| Model aritmetikte ve çözüm değerlendirmede güvenilmez | (1) calc.py: öğrencinin işlemleri Python ile hesaplanır; (2) gizli referans çözüm: model SI birimlerinde ifade yazar, Python hesaplar, iki bağımsız üretim tutarlıysa kullanılır; (3) ✅/❌/⚠️/⏳ hükümleri kodla yazılır, referans değer modele verilmez (sızıntı imkânsız) |
+| Birim karışıklığı (MB/Mbps, km/m/s) | Birim uyarıları modele kesin bilgi olarak verilir |
+
+Ölçülen gecikme (aynı gecikme problemi): qwen2.5:3b ~10–30 sn (düşük kalite), gemma3:4b 64–103 sn,
+Gemini 3.5 Flash-Lite 4–10 sn (çözüm kontrolü dahil).
