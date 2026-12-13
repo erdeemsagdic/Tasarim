@@ -235,7 +235,7 @@ def test_solution_check_compares_with_hidden_reference(setup):
     st = HintState(problem_text=Q, level=1)
     out = p.respond(inp("Çözümümü kontrol eder misin?\n\na = 10 / 5 = 2 m/s²", hint_state=st))
     prompt = llm.calls[0]["messages"][-1]["content"]
-    assert "İvme: öğrencinin yazdığı sonuçlardan hiçbiri" in prompt
+    assert "İvme: öğrencinin yazdığı sonuç(lar) bu büyüklüğün doğru değeriyle uyuşmuyor" in prompt
     assert "4" not in prompt.split("<sonuc_kontrolu>")[1].split("</sonuc_kontrolu>")[0]  # referans değer modele verilmez
     assert not out.blocked
     # aynı problem için referans yeniden üretilmez (önbellek)

@@ -159,42 +159,124 @@ def _unit_factor(unit: str) -> float:
     return 1.0
 
 
-def student_results(text: str, given_text: str = "") -> list[tuple[float, str]]:
+@dataclass
+class StudentValue:
+    value: float
+    unit: str
+    line: str  # değerin geçtiği satır (ör. "Yayılım: 3×10⁶ / 2×10⁸ = 15 ms") -> etiket eşleştirme
+
+
+def _is_unit(u: str) -> bool:
+    return "/" in u or u in _TIME or _base(u) in _BASES | {"bps", "B", "s", "m^2"}
+
+
+def student_results(text: str, given_text: str = "") -> list[StudentValue]:
     """Öğrencinin bulduğu sonuçlar: '= değer [birim]' kısımları ve problemde geçmeyen birimli sayılar."""
-    out: list[tuple[float, str]] = []
-    for c in check_calculations(text):
-        v = safe_eval(c.claimed.split()[0])
-        unit = c.claimed.split()[1] if len(c.claimed.split()) > 1 else ""
-        if v is not None:
-            out.append((v, unit))
+    out: list[StudentValue] = []
     given = given_text.translate(_SUP)
-    for m in _STUDENT_VAL.finditer(text):
-        unit = m.group("unit") or ""
-        if not unit or unit.lower() in ("x",) or m.group("val") in given:
-            continue
-        v = safe_eval(m.group("val"))
-        if v is not None and (v, unit) not in out:
-            out.append((v, unit))
+    for line in text.splitlines():
+        # aynı satırda birden çok sonuç olabilir ("İletim: ... = 4 s · Yayılım: ... = 15 ms")
+        for seg in re.split(r"[·;|]|\s{2,}|,\s+", line):
+            found = []
+            for c in check_calculations(seg):
+                parts = c.claimed.split()
+                v = safe_eval(parts[0])
+                if v is not None:
+                    found.append(StudentValue(v, parts[1] if len(parts) > 1 else "", seg))
+            if not found:
+                for m in _STUDENT_VAL.finditer(seg):
+                    unit = m.group("unit") or ""
+                    if unit and not _is_unit(unit):  # "0,015 buldum" -> birim değil, birimsiz sayı
+                        unit = ""
+                    if m.group("val").replace(",", ".") in given.replace(",", ".") or \
+                            (not unit and not re.search(r"[.,]", m.group("val"))):
+                        continue  # problemde verilen değer veya ondalıksız birimsiz sayı (ör. adım no)
+                    v = safe_eval(m.group("val"))
+                    if v is not None:
+                        found.append(StudentValue(v, unit, seg))
+            for f in found:
+                if not any(o.value == f.value and o.unit == f.unit for o in out):
+                    out.append(f)
     return out
+
+
+# Birim yanlış/eksik yazılmışsa kabul edilen olası ölçek farkları (ör. 15 yazıp ms kastetmek).
+# Bilerek dar tutulur: 15000 (birimsiz) ile 0,015 s'yi "doğru" saymak yanlış çözümü onaylayabilir.
+_ALL_SCALES = [1.0, 1e-3, 1e3, 60.0, 3600.0]
+
+
+def _base(unit: str) -> str:
+    u = unit.replace("²", "^2").strip()
+    if u in _TIME:
+        return "s"
+    if len(u) > 1 and u[0] in _PREFIX and u[1:] in _BASES:
+        u = u[1:]
+    return {"sn": "s", "saniye": "s", "b/s": "bps", "byte": "B", "bayt": "B"}.get(u, u)
+
+
+def _close(a: float, b: float) -> bool:
+    return abs(a - b) <= 0.01 * abs(b)
+
+
+def _judge(sv: StudentValue, r: RefValue) -> str | None:
+    """'dogru' | 'birim' (sayı doğru, birim yanlış) | 'birimsiz' | None (uyuşmuyor)."""
+    ref_base = _base(r.unit) if r.unit else ""
+    if sv.unit and _close(sv.value * _unit_factor(sv.unit), r.value):
+        if not ref_base or _base(sv.unit) == ref_base:
+            return "dogru"
+        return "birim"
+    if not sv.unit and any(_close(sv.value * f, r.value) for f in _ALL_SCALES):
+        return "birimsiz"
+    if any(_close(sv.value * f, r.value) for f in _ALL_SCALES):
+        return "birim"
+    return None
+
+
+def _tr_lower(t: str) -> str:
+    return t.replace("İ", "i").replace("I", "ı").lower()
+
+
+def _label_matches(line: str, name: str) -> bool:
+    words = [w for w in re.findall(r"\w+", _tr_lower(name)) if len(w) > 3]
+    stems = {w[:5] for w in re.findall(r"\w+", _tr_lower(line))}
+    return bool(words) and words[0][:5] in stems
 
 
 def compare_to_reference(text: str, refs: list[RefValue], given_text: str = "") -> list[str]:
     vals = student_results(text, given_text)
+    refs = [r for r in refs if r.value != 0]
+    used: set[int] = set()
+    results: dict[int, str] = {}
+    # 1. tur: eşleşmeleri bul (önce etiketli satırlar, sonra etiketsiz değerler)
+    for k, r in enumerate(refs):
+        labeled = [i for i, sv in enumerate(vals) if _label_matches(sv.line, r.name)]
+        pool = labeled or [i for i in range(len(vals)) if i not in used and
+                           not any(_label_matches(vals[i].line, o.name) for o in refs)]
+        verdicts = [(i, _judge(vals[i], r)) for i in pool if i not in used or labeled]
+        hit = next(((i, v) for i, v in verdicts if v == "dogru"), None) or \
+            next(((i, v) for i, v in verdicts if v), None)
+        if hit:
+            used.add(hit[0])
+            results[k] = hit[1]
+        elif labeled:
+            used.update(labeled)
+            results[k] = "yanlis"
+    leftovers = [i for i in range(len(vals)) if i not in used]
+    # 2. tur: hükümleri yaz
     lines = []
-    for r in refs:
-        if r.value == 0:
-            continue
-        match = [(v, u) for v, u in vals if abs(v * _unit_factor(u) - r.value) <= 0.01 * abs(r.value)]
-        if match:
-            lines.append(f"{r.name}: öğrencinin sonucu DOĞRU.")
-        elif vals:
-            lines.append(f"{r.name}: öğrencinin yazdığı sonuçlardan hiçbiri doğru değerle uyuşmuyor "
-                         f"(ya yanlış hesaplanmış ya da henüz hesaplanmamış).")
-        else:
-            lines.append(f"{r.name}: öğrenci henüz bir sonuç yazmamış.")
-    unitless = [v for v, u in vals if not u]
-    if unitless and refs:
-        lines.append("Öğrenci bazı sonuçlarının birimini yazmamış; birim yazmasını hatırlat.")
+    for k, r in enumerate(refs):
+        unit_hint = f" (sonuç {r.unit} türünden bir birimle yazılmalı)" if r.unit else ""
+        v = results.get(k) or ("belirsiz" if leftovers else "eksik")
+        lines.append({
+            "dogru": f"{r.name}: öğrencinin sonucu DOĞRU (değer ve birim).",
+            "birim": f"{r.name}: sayısal değer DOĞRU ama yazdığı BİRİM YANLIŞ{unit_hint}. Hesap ve dönüşümler "
+                     f"doğru; yalnızca birimi düzeltmesi gerekiyor.",
+            "birimsiz": f"{r.name}: sayısal değer doğru ama BİRİMİ YAZMAMIŞ; hangi birimle ifade ettiğini sor.",
+            "yanlis": f"{r.name}: öğrencinin bu büyüklük için yazdığı sonuç YANLIŞ.",
+            "belirsiz": f"{r.name}: öğrencinin yazdığı sonuç(lar) bu büyüklüğün doğru değeriyle uyuşmuyor; "
+                        f"büyük olasılıkla YANLIŞ (yanlış değer, birim dönüşümü veya formül).",
+            "eksik": f"{r.name}: öğrenci bunu HENÜZ HESAPLAMAMIŞ (bu bir hata değil, eksik).",
+        }[v])
     return lines
 
 

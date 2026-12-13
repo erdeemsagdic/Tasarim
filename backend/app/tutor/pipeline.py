@@ -222,7 +222,9 @@ class TutorPipeline:
             if intent == Intent.SOLUTION_CHECK:
                 # İşlemler modelden bağımsız olarak doğrulanır
                 facts += prompts.calc_facts(check_calculations(inp.message))
+                lap("ipucu_durumu")
                 refs = self._reference(state.problem_text, sources)
+                lap("referans_cozum")
                 facts += prompts.reference_facts(compare_to_reference(inp.message, refs, state.problem_text))
         same_problem = intent in (Intent.PROBLEM, Intent.ANSWER_REQUEST) and state.level > 1
         turn = [*history, {"role": "user", "content": prompts.user_turn(

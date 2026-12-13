@@ -24,7 +24,9 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     # Model yoğunsa (503) sırayla denenecek yedekler; hepsi başarısızsa yerel Ollama modeli kullanılır
     gemini_fallback_models: list[str] = ["gemini-3.1-flash-lite", "gemini-flash-latest"]
-    local_fallback: bool = True
+    # Bulut başarısızsa yerel modelle yanıt ver. Kapalı: 4 GB GPU'da yerel model dakikalar sürebiliyor;
+    # öğrenci 4 dakika beklemek yerine kısa sürede "tekrar dene" mesajı alır.
+    local_fallback: bool = False
     # --- Web desteği (yalnızca kavram sorularında, dersin politikasında açıksa) ---
     web_search: bool = True          # Gemini + Google arama (anahtar varsa), olmazsa Vikipedi
     wikipedia_lang: str = "tr"

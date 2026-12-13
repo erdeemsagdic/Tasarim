@@ -72,7 +72,8 @@ def send_message(session_id: int, body: MessageIn, user: User = Depends(current_
         out = svc.pipeline.respond(turn, Mode.GUARDED)
     except ProviderError as e:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            f"Dil modeline ulaşılamadı: {e}") from e
+                            "Dil modeli şu an yanıt veremiyor (Google tarafında yoğunluk olabilir). "
+                            f"Birkaç saniye sonra tekrar deneyin. Ayrıntı: {str(e)[:200]}") from e
 
     log.info("yanıt %d ms | tür=%s | yeniden üretim=%d | aşamalar: %s", out.latency_ms, out.intent,
              out.regenerations, ", ".join(f"{k}={v}" for k, v in out.timings.items()))

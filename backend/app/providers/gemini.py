@@ -8,6 +8,7 @@ API alanları sürümler arasında değişebildiğinden istemci savunmacı yazı
 isteğe bağlı bir alan (JSON şeması, düşünme ayarı) 400 hatası verirse istek o alan
 olmadan bir kez daha denenir.
 """
+import logging
 import time
 
 import httpx
@@ -15,6 +16,7 @@ import httpx
 from .base import ProviderError
 
 API = "https://generativelanguage.googleapis.com/v1beta"
+_log = logging.getLogger("uvicorn.error")
 
 
 def _to_contents(messages: list[dict]) -> tuple[str, list[dict]]:
@@ -33,7 +35,7 @@ def _to_contents(messages: list[dict]) -> tuple[str, list[dict]]:
 
 class GeminiLLM:
     def __init__(self, api_key: str, model: str, *, temperature: float = 0.3, max_tokens: int = 1024,
-                 timeout: float = 30.0, disable_thinking: bool = True,
+                 timeout: float = 15.0, disable_thinking: bool = True,
                  fallback_models: list[str] | None = None):
         if not api_key:
             raise ProviderError("Gemini API anahtarı tanımlı değil (backend/.env içinde SA_GEMINI_API_KEY).")
@@ -47,7 +49,7 @@ class GeminiLLM:
         self._client = httpx.Client(timeout=timeout, headers={"x-goog-api-key": api_key})
 
     # --- düşük seviye çağrı ---
-    def _post(self, body: dict, retries: int = 1) -> dict:
+    def _post(self, body: dict, retries: int = 0) -> dict:
         """Model yoğunsa (503), kota dolduysa (429) veya zaman aşımında beklemeden yedek modele geçer.
         Tüm modeller başarısızsa kısa bir beklemeden sonra (retries kadar) tur tekrarlanır."""
         last: ProviderError | None = None
@@ -60,6 +62,7 @@ class GeminiLLM:
                 try:
                     r = self._client.post(f"{API}/models/{model}:generateContent", json=body)
                 except httpx.TimeoutException:
+                    _log.warning("Gemini %s zaman aşımı; yedek modele geçiliyor", model)
                     last = ProviderError(f"Gemini ({model}) zaman aşımı")
                     continue
                 except httpx.HTTPError as e:
@@ -73,12 +76,13 @@ class GeminiLLM:
                     last = err
                     continue
                 if r.status_code in (429, 500, 503, 504):
+                    _log.warning("Gemini %s yanıt vermedi (%s); yedek modele geçiliyor", model, r.status_code)
                     last = err
                     continue
                 raise err  # 400/401/403: başka modelde de aynı olur
         raise last or ProviderError("Gemini yanıt vermedi.")
 
-    def _call(self, body: dict, retries: int = 1) -> dict:
+    def _call(self, body: dict, retries: int = 0) -> dict:
         """İsteğe bağlı alanlar desteklenmiyorsa (400) onları çıkarıp tekrar dener."""
         try:
             return self._post(body, retries)

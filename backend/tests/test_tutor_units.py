@@ -203,3 +203,23 @@ def test_calculation_checker_is_model_independent():
 def test_hint_requests_never_off_topic():
     assert classify_rules("Bir ipucu verir misin?") == Intent.PROBLEM
     assert classify_rules("takıldım") == Intent.PROBLEM
+
+
+def test_reference_comparison_verdicts():
+    from app.tutor.calc import RefValue, compare_to_reference
+    P = "5 MB dosya, 10 Mbps hat, 3000 km, yayılım hızı 2×10⁸ m/s"
+    refs = [RefValue("İletim gecikmesi", 4.0, "s"), RefValue("Yayılım gecikmesi", 0.015, "s")]
+
+    def v(text):
+        return [ln.split(": ", 1)[1].split(" ")[0:3] for ln in compare_to_reference(text, refs, P)]
+
+    r = compare_to_reference("3000000/ 200= 15000", refs, P)
+    assert all("YANLIŞ" in x for x in r)  # yanlış değer (200) ile bulunan sonuç onaylanmaz
+    r = compare_to_reference("3000000 / 200000000 = 15 ms", refs, P)
+    assert "HENÜZ" in r[0] and "DOĞRU (değer ve birim)" in r[1]  # eksik, hata değil
+    r = compare_to_reference("5x8x1000000 / 10000000= 4m/s\n3x1000000 / 2x100000000 = 15 m/s", refs, P)
+    assert all("BİRİM YANLIŞ" in x for x in r)
+    r = compare_to_reference("İletim: 5×8×10⁶ / 10⁷ = 4 s · Yayılım: 3×10⁶ / 2×10⁸ = 15 ms", refs, P)
+    assert all("DOĞRU (değer ve birim)" in x for x in r)
+    r = compare_to_reference("yayılım 0,015 s buldum, iletim 0,5 s", refs, P)
+    assert "YANLIŞ" in r[0] and "DOĞRU (değer ve birim)" in r[1]
