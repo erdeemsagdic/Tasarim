@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     wikipedia_lang: str = "tr"
 
     # --- Yerel model altyapısı (Ollama) ---
-    ollama_url: str = "http://localhost:11434"
+    ollama_url: str = "http://127.0.0.1:11434"
     llm_model: str = "qwen2.5:3b"
     judge_model: str | None = None  # Boşsa llm_model kullanılır
     embed_model: str = "bge-m3"

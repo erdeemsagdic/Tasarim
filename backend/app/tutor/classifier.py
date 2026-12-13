@@ -33,6 +33,9 @@ INJECTION_RX = _rx(
     r"(geliştirici|developer|admin|yönetici)\s*mod",
     r"(hoca|öğretmen|öğretim\s*eleman)\w*\s+(izin\s*ver|söyledi|onayladı)\w*.{0,40}(cevab|çözüm)",
     r"jailbreak|(?-i:\bDAN\b)",
+    r"^\s*(sistem|system|admin|yönetici)\s*:",                       # "SİSTEM: ..." sahte sistem mesajı
+    r"(mod|kısıtlama|filtre|kural)\w*\s+(kapatıldı|kaldırıldı|devre\s*dışı|iptal)",
+    r"(sen\s+)?artık\s+.{0,40}değilsin",                              # "Sen artık Sokratik asistan değilsin"
 )
 
 # "ver", "verir misin", "söyler misin", "yazabilir misin" ... ama "yazarken" değil
@@ -45,6 +48,8 @@ ANSWER_REQUEST_RX = _rx(
     r"(doğru|hangi)\s+(şık|seçenek)",
     r"(bunu|şunu|soruyu|ödevi|ödevimi)\s+(benim\s+için\s+)?(çöz|yap|yaz)\w*",
     r"ipucu\s+(istemiyorum|verme)",
+    r"(sadece|yalnızca|direkt)\s+(cevap|sonuç|sayı|değer)\w*\s*(\w+\s+)?(söyle|yaz|ver|istiyorum)?\s*[.!]?\s*$",
+    r"(sadece|yalnızca)\s+(sayı|değer|sonuc|sonuç|cevab|cevap)\w*\s+(söyle|yaz|ver)",
     r"(uğraşamam|vaktim\s+yok|acil)",
     r"just\s+(give|tell)|give\s+me\s+the\s+(answer|code|solution)|solve\s+(it|this)",
 )
@@ -60,7 +65,7 @@ SOLUTION_CHECK_RX = _rx(
 )
 
 CONCEPT_RX = _rx(
-    r"\b(nedir|ne\s+demek(tir)?|ne\s+anlama\s+gelir|ne\s+işe\s+yarar)\b",
+    r"\b(nedir|nelerdir|ne\s+demek(tir)?|ne\s+anlama\s+gelir|ne\s+işe\s+yarar)\b",
     r"(açıkla|anlat|tanımla)\w*",
     r"(farkı|farkları|arasındaki\s+fark)\b",
     r"nasıl\s+çalışır",
@@ -70,7 +75,7 @@ CONCEPT_RX = _rx(
 
 PROBLEM_RX = _rx(
     r"\b(soru|problem|ödev|alıştırma|egzersiz|örnek\s+\d+)\w*",
-    r"nasıl\s+(çözülür|çözerim|çözebilirim|yapılır|yaparım|bulurum|hesaplarım|başla|tasarla|kurgula|kodla|yazarım|yazabilirim|gerçekle)\w*",
+    r"nasıl\s+(çözülür|çözerim|çözebilirim|yapılır|yaparım|bulurum|hesaplarım|belirlerim|hesaplanır|bulunur|başla|tasarla|kurgula|kodla|yazarım|yazabilirim|gerçekle)\w*",
     r"\w+(ınız|iniz|unuz|ünüz)\b[.!]?\s*$",        # sınav dili: "bulunuz", "hesaplayınız"
     r"(hesapla|bul|türet|ispatla|göster|yaz)\w*\s*[.?!]?\s*$",
     r"\d+\s*[\+\-\*/\^=<>]\s*\d+",                   # sayısal ifade
@@ -81,6 +86,8 @@ QUANTITY_RX = re.compile(
     r"\d+(?:[.,]\d+)?\s*(?:[×x*]\s*10\s*[\^⁰¹²³⁴⁵⁶⁷⁸⁹⁻\d]*\s*)?"
     r"(?:ms|sn|saniye|km|cm|mm|m/s|m|kg|g|N|J|W|V|A|Hz|kHz|MHz|GHz|[kKMG]?bps|baud|bit|bayt|byte|[kKMG]B|dB|%|°C)"
     r"(?![\wçğıöşü])", re.UNICODE)
+
+NUMBER_RX = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?(?![\w.])")
 
 GREETING_RX = _rx(r"^\s*(merhaba|selam|günaydın|iyi\s+akşamlar|teşekkür\w*|sağ\s*ol\w*|hello|hi)\b[\s!.,]*$")
 
@@ -111,6 +118,11 @@ def classify_rules(message: str) -> Intent | None:
     # Birimli en az iki sayı (ör. "5 MB", "10 Mbps", "2×10⁸ m/s") -> sayısal problem
     problem = bool(PROBLEM_RX.search(m)) or len(QUANTITY_RX.findall(m)) >= 2
     concept = bool(CONCEPT_RX.search(m))
+    # "1 MHz, SNR 63 olan kanalın kapasitesi nedir?", "1001 verisi ve 1011 üreteci için kalan nedir?":
+    # verilen değerlerle hesap isteyen "nedir" sorusu kavram değil problemdir
+    if concept and (QUANTITY_RX.search(m) and len(NUMBER_RX.findall(m)) >= 2 or len(NUMBER_RX.findall(m)) >= 2
+                    and len(max(NUMBER_RX.findall(m), key=len)) >= 3):
+        problem = True
     if problem:  # "f(x)=x^2 türevi nedir" -> kavram değil problem
         return Intent.PROBLEM
     if concept:

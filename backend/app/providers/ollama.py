@@ -6,10 +6,17 @@ import httpx
 from .base import ProviderError
 
 
+
+def _local(url: str) -> str:
+    """Windows'ta "localhost" önce IPv6 (::1) adresine gider; Ollama yalnızca 127.0.0.1'i dinlediğinden
+    bağlantı ~2 sn sonra IPv4'e düşer. Her embedding/model çağrısında bu gecikme yaşanmasın."""
+    return url.rstrip("/").replace("://localhost", "://127.0.0.1")
+
+
 class OllamaLLM:
     def __init__(self, base_url: str, model: str, *, temperature: float = 0.3,
                  num_ctx: int = 4096, max_tokens: int = 512, timeout: float = 180.0):
-        self.base_url = base_url.rstrip("/")
+        self.base_url = _local(base_url)
         self.name = model
         self.temperature = temperature
         self.num_ctx = num_ctx
@@ -46,7 +53,7 @@ class OllamaLLM:
 class OllamaEmbedder:
     def __init__(self, base_url: str, model: str, *, timeout: float = 180.0, batch_size: int = 16,
                  cpu_only: bool = False):
-        self.base_url = base_url.rstrip("/")
+        self.base_url = _local(base_url)
         self.cpu_only = cpu_only
         self.name = model
         self.batch_size = batch_size

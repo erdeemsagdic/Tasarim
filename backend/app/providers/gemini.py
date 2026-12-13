@@ -65,6 +65,10 @@ class GeminiLLM:
                     _log.warning("Gemini %s zaman aşımı; yedek modele geçiliyor", model)
                     last = ProviderError(f"Gemini ({model}) zaman aşımı")
                     continue
+                except (httpx.RemoteProtocolError, httpx.ReadError) as e:  # sunucu bağlantıyı kesti
+                    _log.warning("Gemini %s bağlantıyı kesti; yedek modele geçiliyor", model)
+                    last = ProviderError(f"Gemini ({model}) bağlantıyı kesti: {e}")
+                    continue
                 except httpx.HTTPError as e:
                     raise ProviderError(f"Gemini'ye ulaşılamadı: {e}") from e
                 if r.status_code < 400:

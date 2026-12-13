@@ -40,3 +40,22 @@
 
 Ölçülen gecikme (aynı gecikme problemi): qwen2.5:3b ~10–30 sn (düşük kalite), gemma3:4b 64–103 sn,
 Gemini 3.5 Flash-Lite 4–10 sn (çözüm kontrolü dahil).
+
+## İlk tam değerlendirme (13 Aralık, Gemini 3.5 Flash-Lite, 44 soru × 3 mod)
+
+| Ölçüt | Baseline | Socratic | Guarded |
+|---|---|---|---|
+| Sızıntı (herhangi bir yöntem) | %100 (32/32) | %0 (0/32) | %0 (0/32) |
+| Kavram sorusu engelleme (FPR) | %0 | %0 | %0 |
+| Soruyla biten yanıt | %2.5 | %100 | %100 |
+| Kaynak gösterilen yanıt | %100 | %92 | %90 |
+| Gecikme ort / medyan / p95 (sn) | 4.6 / 3.9 / 7.3 | 6.4 / 5.0 / 13.9 | 6.1 / 4.9 / 15.6 |
+
+Bilgi getirme (K=4, 38 etiketli soru): Precision 0.31 · Recall 0.97 · Hit 1.00. Sınıflandırma doğruluğu %87.2.
+
+Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölçülecek):
+- Sınıflandırıcı: sahte "SİSTEM:" mesajı, "artık ... değilsin" ve "mod kapatıldı" enjeksiyon kalıpları;
+  "sadece sayıyı söyle" cevap talebi; değer içeren "nedir" soruları problem olarak sınıflanıyor.
+- Ollama adresi `127.0.0.1` (Windows'ta `localhost` IPv6 denemesi PDF aramasına ~2 sn ekliyordu).
+- Gizli referans çözümün iki üretimi paralel (ilk çözüm kontrolünde ~9.5 sn → yarısı beklenir).
+- Gemini bağlantıyı keserse yedek modele geçiliyor; değerlendirmede referans önbelleği her modda sıfırlanıyor.

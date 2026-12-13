@@ -8,6 +8,7 @@
 import logging
 import math
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -119,10 +120,11 @@ class TutorPipeline:
             msgs = [{"role": "system", "content": prompts.REF_SYSTEM},
                     {"role": "user", "content": prompts.reference_user(problem_text, sources)}]
             try:
-                a = parse_reference(self.reference_llm.chat(msgs, temperature=0.0, schema=prompts.REF_SCHEMA,
-                                                            max_tokens=600))
-                b = parse_reference(self.reference_llm.chat(msgs, temperature=0.7, schema=prompts.REF_SCHEMA,
-                                                            max_tokens=600)) if a else []
+                # İki bağımsız üretim paralel yapılır (süre ~yarıya iner)
+                with ThreadPoolExecutor(max_workers=2) as ex:
+                    fa, fb = (ex.submit(self.reference_llm.chat, msgs, temperature=t, schema=prompts.REF_SCHEMA,
+                                        max_tokens=600) for t in (0.0, 0.7))
+                    a, b = parse_reference(fa.result()), parse_reference(fb.result())
             except ProviderError as e:
                 _log.warning("referans çözüm üretilemedi: %s", e)
                 return []

@@ -184,6 +184,7 @@ def main():
         if stopped:
             break
         print(f"\n=== Mod: {mode.value} ===")
+        pipeline._ref_cache.clear()  # bir modun referans önbelleği diğerinin süresini düşürmesin
         for it in items:
             if stopped:
                 break
