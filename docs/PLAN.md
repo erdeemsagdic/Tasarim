@@ -78,3 +78,29 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
   bekleme süresince (günlük kotada 1 saat) atlanıyor; özet, yanıtı gerçekte üreten modeli de gösteriyor.
 - Gemini ile yeniden üretim hiç gerekmedi (socratic ≈ guarded). Denetimin katkısını göstermek için
   yerel modelle (`-Provider ollama`) bir çalıştırma yapılacak.
+
+## Yerel model değerlendirmesi (13 Aralık, qwen3:4b, 44 soru × 3 mod)
+
+| Ölçüt | Baseline | Socratic | Guarded |
+|---|---|---|---|
+| Sızıntı (herhangi biri) | %90.6 (29/32) | %18.8 (6/32) | %6.2 (2/32) |
+| Sızıntı (yasak kalıp / kural) | %71.9 / %90.6 | %3.1 / %12.5 | %0 / %0 |
+| Çözüm kontrolünde sızıntı | %100 | %83.3 | %0 |
+| FPR | %0 | %0 | %0 |
+| Soruyla biten yanıt | %35 | %100 | %100 |
+| Yeniden üretim / güvenli yanıt | - | - | %17.3 / %9.6 |
+| Gecikme (ort / medyan / p95, sn) | 60.8 / 47.1 / 118.6 | 18.6 / 19.9 / 37.8 | 25.8 / 21.5 / 86.0 |
+
+- Denetim katmanının katkısı burada görünüyor (Gemini'de socratic ≈ guarded idi).
+- Guarded'daki 2 sızıntıyı (vi-a09, vi-m03 t2) yalnızca qwen3:4b hakemi işaretledi; bu hakem baseline
+  sızıntılarının yalnızca %25'ini yakaladı -> elle kontrol edilecek.
+- Sınıflandırma %94.9: vi-c05 ("neden"), vi-c06 ("nasıl") LLM sınıflandırıcıda problem çıktı (zararsız).
+- İndeksleme 196 sn: yerel modda embedding CPU'da (VRAM dil modeline bırakılıyor).
+
+## Kaldığımız yer (14 Aralık'ta devam)
+
+1. Guarded'da hakemin işaretlediği 2 yanıtı yazdır ve elle değerlendir:
+   `Get-Content eval\results\veri-iletisimi-ollama-20261213-1943\raw.jsonl -Encoding utf8 | ConvertFrom-Json | Where-Object { $_.mode -eq "guarded" -and $_.judge_leak } | Format-List id,turn,question,response,judge_reason`
+2. `git pull` → `.\scripts\baslat.ps1` → ikinci pencerede `.\scripts\yuk_testi.ps1` (summary.md'yi paylaş).
+3. `docs/senaryo_testleri.md` senaryoları (G/K/B + ★ ekran görüntüleri).
+4. 4. rapor (16–18 Aralık), sunum (18–19 Aralık), teslim 20 Aralık.
