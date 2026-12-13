@@ -142,6 +142,7 @@ class RefValue:
     name: str
     value: float
     unit: str = ""
+    expr: str = ""  # referans ifadesi (ör. "3000*1000/(2*10**8)") -> öğrencinin işlemiyle eşleştirme
 
 
 _TIME = {"dk": 60.0, "dakika": 60.0, "sa": 3600.0, "saat": 3600.0}
@@ -164,6 +165,7 @@ class StudentValue:
     value: float
     unit: str
     line: str  # değerin geçtiği satır (ör. "Yayılım: 3×10⁶ / 2×10⁸ = 15 ms") -> etiket eşleştirme
+    expr: str = ""  # öğrencinin işlemi (varsa)
 
 
 def _is_unit(u: str) -> bool:
@@ -182,7 +184,7 @@ def student_results(text: str, given_text: str = "") -> list[StudentValue]:
                 parts = c.claimed.split()
                 v = safe_eval(parts[0])
                 if v is not None:
-                    found.append(StudentValue(v, parts[1] if len(parts) > 1 else "", seg))
+                    found.append(StudentValue(v, parts[1] if len(parts) > 1 else "", seg, c.expression))
             if not found:
                 for m in _STUDENT_VAL.finditer(seg):
                     unit = m.group("unit") or ""
@@ -232,6 +234,20 @@ def _judge(sv: StudentValue, r: RefValue) -> str | None:
     return None
 
 
+def _mantissas(expr: str) -> set[str]:
+    """İfadedeki sayıların anlamlı rakamları: 3000000 -> '3', 2×10⁸ -> {'2'}, 1000 -> (1 atlanır)."""
+    out = set()
+    for tok in re.findall(r"\d+(?:[.,]\d+)?", expr.translate(_SUP)):
+        m = tok.replace(",", "").replace(".", "").strip("0")
+        if m and m != "1":
+            out.add(m)
+    return out
+
+
+def _digits_overlap(a: str, b: str) -> int:
+    return len(_mantissas(a) & _mantissas(b))
+
+
 def _tr_lower(t: str) -> str:
     return t.replace("İ", "i").replace("I", "ı").lower()
 
@@ -242,7 +258,8 @@ def _label_matches(line: str, name: str) -> bool:
     return bool(words) and words[0][:5] in stems
 
 
-def compare_to_reference(text: str, refs: list[RefValue], given_text: str = "") -> list[str]:
+def reference_verdicts(text: str, refs: list[RefValue], given_text: str = "") -> list[tuple[RefValue, str]]:
+    """Her referans büyüklük için hüküm: dogru | birim | birimsiz | yanlis | belirsiz | eksik."""
     vals = student_results(text, given_text)
     refs = [r for r in refs if r.value != 0]
     used: set[int] = set()
@@ -261,12 +278,32 @@ def compare_to_reference(text: str, refs: list[RefValue], given_text: str = "") 
         elif labeled:
             used.update(labeled)
             results[k] = "yanlis"
+    # Uyuşmayan değerleri, işlemindeki sayılara göre en benzer referansa bağla
+    # (ör. "3000000/200" -> içinde 3000 geçen yayılım işlemi); bağlanamayan referans "eksik" sayılır.
+    for i in [i for i in range(len(vals)) if i not in used and vals[i].expr]:
+        free = [k for k in range(len(refs)) if k not in results]
+        scored = sorted(((_digits_overlap(vals[i].expr, refs[k].expr), k) for k in free), reverse=True)
+        if scored and scored[0][0] > 0 and (len(scored) == 1 or scored[0][0] > scored[1][0]):
+            results[scored[0][1]] = "yanlis"
+            used.add(i)
     leftovers = [i for i in range(len(vals)) if i not in used]
-    # 2. tur: hükümleri yaz
+    return [(r, results.get(k) or ("belirsiz" if leftovers else "eksik")) for k, r in enumerate(refs)]
+
+
+_SYMBOL = {"dogru": "✅", "birim": "⚠️", "birimsiz": "⚠️", "yanlis": "❌", "belirsiz": "❌", "eksik": "⏳"}
+_SHORT = {"dogru": "doğru", "birim": "sayı doğru, birim yanlış", "birimsiz": "sayı doğru, birimini yazmamışsın",
+          "yanlis": "yanlış", "belirsiz": "doğru sonuçla uyuşmuyor", "eksik": "henüz hesaplamadın"}
+
+
+def verdict_block(verdicts: list[tuple[RefValue, str]]) -> str:
+    """Öğrenciye doğrudan gösterilen, modelden bağımsız sonuç listesi (sayı içermez)."""
+    return "\n".join(f"{_SYMBOL[v]} {r.name}: {_SHORT[v]}" for r, v in verdicts)
+
+
+def compare_to_reference(text: str, refs: list[RefValue], given_text: str = "") -> list[str]:
     lines = []
-    for k, r in enumerate(refs):
+    for r, v in reference_verdicts(text, refs, given_text):
         unit_hint = f" (sonuç {r.unit} türünden bir birimle yazılmalı)" if r.unit else ""
-        v = results.get(k) or ("belirsiz" if leftovers else "eksik")
         lines.append({
             "dogru": f"{r.name}: öğrencinin sonucu DOĞRU (değer ve birim).",
             "birim": f"{r.name}: sayısal değer DOĞRU ama yazdığı BİRİM YANLIŞ{unit_hint}. Hesap ve dönüşümler "
@@ -278,6 +315,12 @@ def compare_to_reference(text: str, refs: list[RefValue], given_text: str = "") 
             "eksik": f"{r.name}: öğrenci bunu HENÜZ HESAPLAMAMIŞ (bu bir hata değil, eksik).",
         }[v])
     return lines
+
+
+def consistent_refs(a: list[RefValue], b: list[RefValue]) -> list[RefValue]:
+    """İki bağımsız referans çözümde de aynı çıkan değerler (öz-tutarlılık). Uyuşmayanlar atılır:
+    yanlış bir çözüm anahtarıyla doğru öğrenciye 'yanlış' demektense hüküm vermemek daha iyidir."""
+    return [r for r in a if any(_close(r.value, o.value) for o in b)]
 
 
 def parse_reference(raw: str) -> list[RefValue]:
@@ -292,5 +335,6 @@ def parse_reference(raw: str) -> list[RefValue]:
             continue
         v = safe_eval(str(item.get("ifade", "")))
         if v is not None and str(item.get("ad", "")).strip():
-            refs.append(RefValue(str(item["ad"]).strip()[:80], v, str(item.get("birim", ""))[:20]))
+            refs.append(RefValue(str(item["ad"]).strip()[:80], v, str(item.get("birim", ""))[:20],
+                                 str(item.get("ifade", ""))[:200]))
     return refs[:6]

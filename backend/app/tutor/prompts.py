@@ -120,7 +120,10 @@ def reference_facts(lines: list[str]) -> str:
     return ("<sonuc_kontrolu>\nSistem problemi kendisi çözdü ve öğrencinin sonuçlarını karşılaştırdı. Bu hükümler "
             f"KESİNDİR. Doğru değerleri sen bilmiyorsun; tahmin etme ve yeni sayı yazma.\n{body}\n"
             "Aritmetik doğru olsa bile sonuç yanlışsa hata; yanlış değer, birim dönüşümü veya yanlış formüldedir. "
-            "Hangisi olduğunu bulmasına yardım et; sonuç doğruysa bunu açıkça onayla.\n</sonuc_kontrolu>\n\n")
+            "Bu liste öğrenciye ✅/❌ olarak AYRICA gösterilecek; sen listeyi tekrar etme. DOĞRU olan sonuçlarda "
+            "hata arama ve 'hata' alanına yazma; HENÜZ HESAPLAMAMIŞ olanlar hata değildir. 'hata' alanını yalnızca "
+            "YANLIŞ/uyuşmayan/BİRİM YANLIŞ sonuçlar için doldur, öyle bir sonuç yoksa boş bırak. Her şey doğru ve "
+            "tamsa tebrik et.\n</sonuc_kontrolu>\n\n")
 
 
 def calc_facts(checks) -> str:

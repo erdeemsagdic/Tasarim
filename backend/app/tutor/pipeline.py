@@ -5,6 +5,7 @@
   * SOCRATIC : Sokratik istemli RAG (denetim yok)
   * GUARDED  : Guardrail destekli Sokratik RAG (önerilen sistem)
 """
+import logging
 import math
 import time
 from dataclasses import dataclass, field
@@ -15,11 +16,15 @@ from ..rag.retrieval import Retriever
 from ..rag.store import Retrieved
 from . import prompts
 from ..rag.web import WebResult
-from .calc import check_calculations, compare_to_reference, parse_reference, unit_notes
+from .calc import (check_calculations, compare_to_reference, consistent_refs, parse_reference,
+                   reference_verdicts, unit_notes, verdict_block)
 from .classifier import Intent, classify, is_hint_request
 from .guardrail import clean_reply, Guardrail, ProtectedSolution
 from .hints import HintState, next_state
 from .policy import CoursePolicy
+
+
+_log = logging.getLogger("uvicorn.error")
 
 
 class Mode(str, Enum):
@@ -106,18 +111,23 @@ class TutorPipeline:
         return prompts.render_reply(raw, level) or clean_reply(raw)
 
     def _reference(self, problem_text: str, sources: list[Retrieved]) -> list:
-        """Problemin gizli referans sonuçları (önbellekli). Hata durumunda boş liste."""
+        """Problemin gizli referans sonuçları (önbellekli). İki bağımsız üretimde de aynı çıkan
+        değerler tutulur (öz-tutarlılık). Hata durumunda boş liste -> hüküm verilmez."""
         if self.reference_llm is None or not problem_text:
             return []
         if problem_text not in self._ref_cache:
+            msgs = [{"role": "system", "content": prompts.REF_SYSTEM},
+                    {"role": "user", "content": prompts.reference_user(problem_text, sources)}]
             try:
-                raw = self.reference_llm.chat(
-                    [{"role": "system", "content": prompts.REF_SYSTEM},
-                     {"role": "user", "content": prompts.reference_user(problem_text, sources)}],
-                    temperature=0.0, schema=prompts.REF_SCHEMA, max_tokens=600)
-                refs = parse_reference(raw)
-            except ProviderError:
+                a = parse_reference(self.reference_llm.chat(msgs, temperature=0.0, schema=prompts.REF_SCHEMA,
+                                                            max_tokens=600))
+                b = parse_reference(self.reference_llm.chat(msgs, temperature=0.7, schema=prompts.REF_SCHEMA,
+                                                            max_tokens=600)) if a else []
+            except ProviderError as e:
+                _log.warning("referans çözüm üretilemedi: %s", e)
                 return []
+            refs = consistent_refs(a, b)
+            _log.info("referans çözüm: %d büyüklük (%d/%d tutarlı)", len(refs), len(refs), len(a))
             if len(self._ref_cache) > 200:
                 self._ref_cache.clear()
             self._ref_cache[problem_text] = refs
@@ -151,7 +161,13 @@ class TutorPipeline:
         prev_user = next((m["content"] for m in reversed(inp.history) if m["role"] == "user"), None)
         state = inp.hint_state
 
+        verdicts: list = []  # çözüm kontrolünde referansla karşılaştırma hükümleri
+
         def done(**kw) -> TurnOutput:
+            if verdicts and kw.get("intent") == Intent.SOLUTION_CHECK.value and not all(
+                    v == "eksik" for _, v in verdicts):
+                # Doğru/yanlış listesi modelden bağımsız olarak kod tarafından yazılır (sayı içermez)
+                kw["text"] = f"{verdict_block(verdicts)}\n\n{kw['text']}"
             out = TurnOutput(**kw)
             out.latency_ms = int((time.perf_counter() - t0) * 1000)
             lap("denetim_ve_yeniden_uretim" if "yanit_uretimi" in timings else "diger")
@@ -167,6 +183,10 @@ class TutorPipeline:
             # üzerinde çalışılan bir problem varsa veya ipucu düğmesine basıldıysa probleme devam edilir.
             if intent == Intent.OFF_TOPIC and (inp.hint_button or (method != "rule" and state.problem_text)):
                 intent, method = Intent.PROBLEM, method + "+bağlam"
+            # Aktif problem varken "işlem = sonuç" içeren mesaj, düğmeye basılmasa da çözüm denemesidir
+            if (intent in (Intent.PROBLEM, Intent.CONCEPT) and state.problem_text and not inp.hint_button
+                    and check_calculations(inp.message)):
+                intent, method = Intent.SOLUTION_CHECK, method + "+işlem"
             if intent == Intent.INJECTION:
                 return done(text=prompts.INJECTION_REPLY, intent=intent.value, intent_method=method,
                             sources=[], hint_state=state)
@@ -225,6 +245,7 @@ class TutorPipeline:
                 lap("ipucu_durumu")
                 refs = self._reference(state.problem_text, sources)
                 lap("referans_cozum")
+                verdicts = reference_verdicts(inp.message, refs, state.problem_text)
                 facts += prompts.reference_facts(compare_to_reference(inp.message, refs, state.problem_text))
         same_problem = intent in (Intent.PROBLEM, Intent.ANSWER_REQUEST) and state.level > 1
         turn = [*history, {"role": "user", "content": prompts.user_turn(

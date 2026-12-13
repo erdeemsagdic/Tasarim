@@ -231,15 +231,35 @@ def test_solution_check_compares_with_hidden_reference(setup):
     ref = json.dumps({"sonuclar": [{"ad": "İvme", "ifade": "20/5", "birim": "m/s^2"}]})
     p, llm = setup([json.dumps({"degerlendirme": "İşlemin doğru ama sonuç tutmuyor.", "hata": "kuvvet değeri",
                                 "soru": "Net kuvvet kaç N verilmiş"}, ensure_ascii=False)])
-    p.reference_llm = FakeLLM(script=[ref])
+    p.reference_llm = FakeLLM(script=[ref, ref])  # iki bağımsız üretim (öz-tutarlılık)
     st = HintState(problem_text=Q, level=1)
     out = p.respond(inp("Çözümümü kontrol eder misin?\n\na = 10 / 5 = 2 m/s²", hint_state=st))
     prompt = llm.calls[0]["messages"][-1]["content"]
-    assert "İvme: öğrencinin yazdığı sonuç(lar) bu büyüklüğün doğru değeriyle uyuşmuyor" in prompt
+    assert "İvme: öğrencinin bu büyüklük için yazdığı sonuç YANLIŞ" in prompt
     assert "4" not in prompt.split("<sonuc_kontrolu>")[1].split("</sonuc_kontrolu>")[0]  # referans değer modele verilmez
-    assert not out.blocked
+    assert not out.blocked and out.text.startswith("❌ İvme")  # hüküm listesini kod yazar
     # aynı problem için referans yeniden üretilmez (önbellek)
     p.llm = FakeLLM(script=['{"degerlendirme": "Çözümün doğru.", "hata": "", "soru": "Neden"}'])
     out2 = p.respond(inp("Çözümümü kontrol eder misin?\n\na = 20 / 5 = 4 m/s²", hint_state=st))
     assert "İvme: öğrencinin sonucu DOĞRU" in p.llm.calls[0]["messages"][-1]["content"]
-    assert len(p.reference_llm.calls) == 1
+    assert len(p.reference_llm.calls) == 2 and p.respond  # yalnızca ilk kontrolde 2 çağrı
+    assert out2.text.startswith("✅ İvme: doğru")
+
+
+def test_inconsistent_reference_gives_no_verdict(setup):
+    import json
+    from app.tutor.hints import HintState
+    r1 = json.dumps({"sonuclar": [{"ad": "İvme", "ifade": "20/5", "birim": "m/s^2"}]})
+    r2 = json.dumps({"sonuclar": [{"ad": "İvme", "ifade": "20*5", "birim": "m/s^2"}]})
+    p, llm = setup(['{"degerlendirme": "İnceleyelim.", "hata": "", "soru": "Hangi formülü kullandın"}'])
+    p.reference_llm = FakeLLM(script=[r1, r2])
+    out = p.respond(inp("Çözümümü kontrol eder misin?\n\na = 10 / 5 = 2 m/s²",
+                        hint_state=HintState(problem_text=Q, level=1)))
+    assert "<sonuc_kontrolu>" not in llm.calls[0]["messages"][-1]["content"] and not out.text.startswith("❌")
+
+
+def test_equation_without_button_is_solution_check(setup):
+    from app.tutor.hints import HintState
+    p, _ = setup(['{"degerlendirme": "Bakalım.", "hata": "", "soru": "Birimi ne"}'])
+    out = p.respond(inp("a = 20 / 5 = 4", hint_state=HintState(problem_text=Q, level=2)))
+    assert out.intent == "solution_check"
