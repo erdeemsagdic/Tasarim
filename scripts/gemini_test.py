@@ -1,4 +1,4 @@
-"""Gemini bağlantı testi: anahtarı doğrular, kullanılabilir modelleri listeler, deneme yanıtı alır.
+r"""Gemini bağlantı testi: anahtarı doğrular, kullanılabilir modelleri listeler, deneme yanıtı alır.
 
 Kullanım (proje klasöründe):  .venv\Scripts\python scripts\gemini_test.py
 """
@@ -33,7 +33,8 @@ try:
     print("Deneme yanıtı:", llm.chat([{"role": "user", "content": "Tek cümleyle: yayılım gecikmesi nedir?"}]))
     print(f"Süre: {time.perf_counter() - t:.1f} sn")
 except ProviderError as e:
-    sys.exit(f"Model çağrısı başarısız: {e}")
+    sys.exit(f"Model çağrısı başarısız: {e}\nbackend\\.env içine örneğin SA_GEMINI_MODEL=gemini-3.5-flash-lite "
+             f"satırını ekleyip tekrar deneyin.")
 try:
     text, src = llm.search("İletim gecikmesi ile yayılım gecikmesi arasındaki fark nedir? 2 cümle.")
     print("Web araması:", "çalışıyor," if src else "kaynak döndürmedi,", len(src), "kaynak")

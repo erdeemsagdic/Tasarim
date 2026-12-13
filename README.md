@@ -107,7 +107,7 @@ Yerel küçük modeller 4 GB ekran kartında ya yavaş (gemma3:4b, %54 CPU'da) y
 
 | `SA_LLM_PROVIDER` | Model | Artı | Eksi |
 |---|---|---|---|
-| `gemini` | Google Gemini (Flash) | Birkaç saniyede yanıt, iyi Türkçe, Google arama | Sorular ve ilgili PDF parçaları Google'a gider; kota sınırlı |
+| `gemini` | Google Gemini (3.5 Flash-Lite) | Birkaç saniyede yanıt, iyi Türkçe, Google arama | Sorular ve ilgili PDF parçaları Google'a gider; kota sınırlı |
 | `ollama` | Yerel (qwen/gemma) | Tamamen yerel ve gizli, internetsiz | Donanıma bağlı: yavaş veya düşük kalite |
 
 Gemini kurulumu (anahtar: <https://aistudio.google.com/apikey>):

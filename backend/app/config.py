@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # --- Dil modeli sağlayıcısı: "gemini" (bulut, hızlı) veya "ollama" (yerel, gizli) ---
     llm_provider: str = "ollama"
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     # --- Web desteği (yalnızca kavram sorularında, dersin politikasında açıksa) ---
     web_search: bool = True          # Gemini + Google arama (anahtar varsa), olmazsa Vikipedi
     wikipedia_lang: str = "tr"
