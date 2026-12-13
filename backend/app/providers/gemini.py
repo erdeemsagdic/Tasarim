@@ -45,6 +45,7 @@ class GeminiLLM:
         self.disable_thinking = disable_thinking
         self.fallback_models = [m for m in (fallback_models or []) if m and m != model]
         self._unavailable: set[str] = set()
+        self._cooldown: dict[str, float] = {}  # kotası dolan model -> tekrar denenebileceği an
         self.last_model = model
         self._client = httpx.Client(timeout=timeout, headers={"x-goog-api-key": api_key})
 
@@ -56,9 +57,13 @@ class GeminiLLM:
         for round_ in range(retries + 1):
             if round_:
                 time.sleep(1.0)
-            for model in [self.name, *(self.fallback_models if fallback else [])]:
-                if model in self._unavailable:
-                    continue
+            candidates = [m for m in [self.name, *(self.fallback_models if fallback else [])]
+                          if m not in self._unavailable]
+            now = time.monotonic()
+            # Kotası dolan modele bekleme süresi boyunca boşuna istek atılmaz (her çağrıda ~0,5 sn kazanç);
+            # hepsi beklemedeyse yine de sırayla denenir.
+            ready = [m for m in candidates if self._cooldown.get(m, 0.0) <= now] or candidates
+            for model in ready:
                 try:
                     r = self._client.post(f"{API}/models/{model}:generateContent", json=body)
                 except httpx.TimeoutException:
@@ -79,7 +84,14 @@ class GeminiLLM:
                     self._unavailable.add(model)
                     last = err
                     continue
-                if r.status_code in (429, 500, 503, 504):
+                if r.status_code == 429:
+                    wait = _retry_after(r)
+                    self._cooldown[model] = time.monotonic() + wait
+                    _log.warning("Gemini %s kotası doldu; %d sn boyunca yedek model kullanılacak",
+                                 model, int(wait))
+                    last = err
+                    continue
+                if r.status_code in (500, 503, 504):
                     _log.warning("Gemini %s yanıt vermedi (%s); yedek modele geçiliyor", model, r.status_code)
                     last = err
                     continue
@@ -150,6 +162,29 @@ def _api_error(r: httpx.Response) -> ProviderError:
     if r.status_code == 429:
         return QuotaError("Gemini kullanım kotası doldu; biraz sonra tekrar deneyin. " + msg[:200])
     return ProviderError(f"Gemini hatası ({r.status_code}): {msg}")
+
+
+def _retry_after(r: httpx.Response, default: float = 60.0) -> float:
+    """429 yanıtından modelin ne kadar dinlendirileceği. Günlük kota dolduysa 1 saat,
+    API bir bekleme süresi bildirdiyse o süre, aksi hâlde 60 sn."""
+    try:
+        details = r.json().get("error", {}).get("details", []) or []
+    except ValueError:
+        return default
+    wait = default
+    for d in details:
+        if not isinstance(d, dict):
+            continue
+        for v in d.get("violations", []) or []:
+            if "PerDay" in str(v.get("quotaId", "")):
+                return 3600.0
+        delay = str(d.get("retryDelay", ""))
+        if delay.endswith("s"):
+            try:
+                wait = max(1.0, float(delay[:-1]))
+            except ValueError:
+                pass
+    return wait
 
 
 def _text(data: dict) -> str:

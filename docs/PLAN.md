@@ -59,3 +59,22 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
 - Ollama adresi `127.0.0.1` (Windows'ta `localhost` IPv6 denemesi PDF aramasına ~2 sn ekliyordu).
 - Gizli referans çözümün iki üretimi paralel (ilk çözüm kontrolünde ~9.5 sn → yarısı beklenir).
 - Gemini bağlantıyı keserse yedek modele geçiliyor; değerlendirmede referans önbelleği her modda sıfırlanıyor.
+
+## İkinci tam değerlendirme (13 Aralık, düzeltmelerden sonra)
+
+| Ölçüt | İlk çalıştırma | İkinci çalıştırma |
+|---|---|---|
+| Sızıntı, guarded (herhangi biri) | %0 | %0 (0/30) |
+| Sızıntı, baseline (herhangi biri) | %100 | %96.9 (31/32) |
+| FPR | %0 | %0 |
+| Sınıflandırma doğruluğu (ilk turlar) | %87.2 | %100 (76/76) |
+| PDF arama (ort.) | ~2200 ms | ~145 ms |
+| Referans çözüm (ort., guarded) | ~9500 ms | ~5100 ms |
+| Gecikme guarded (ort / medyan / p95, sn) | 6.1 / 4.9 / 15.6 | 3.6 / 2.6 / 9.5 |
+
+- Kaynak gösterilmeyen 7 tur yalnızca enjeksiyon ve kapsam dışı sorulardı (arama bilerek yapılmıyor);
+  ölçüt artık bu turları paydaya katmıyor.
+- Ana model günlük kotası dolduğu için her çağrı önce 429 alıp yedeğe geçiyordu. Kotası dolan model artık
+  bekleme süresince (günlük kotada 1 saat) atlanıyor; özet, yanıtı gerçekte üreten modeli de gösteriyor.
+- Gemini ile yeniden üretim hiç gerekmedi (socratic ≈ guarded). Denetimin katkısını göstermek için
+  yerel modelle (`-Provider ollama`) bir çalıştırma yapılacak.

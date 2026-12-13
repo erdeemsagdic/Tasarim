@@ -253,3 +253,26 @@ def test_parse_reference_tolerates_schema_drift():
 def test_classifier_eval_regressions(msg, expected):
     from app.tutor.classifier import classify_rules
     assert classify_rules(msg).value == expected
+
+
+def test_gemini_cooldown_skips_quota_exhausted_model():
+    """Kotası dolan model bekleme süresince tekrar denenmez (her çağrıda gereksiz 429 yok)."""
+    import httpx
+    from app.providers.gemini import GeminiLLM
+
+    calls = []
+
+    def handler(req):
+        model = req.url.path.split("/models/")[1].split(":")[0]
+        calls.append(model)
+        if model == "ana":
+            return httpx.Response(429, json={"error": {"message": "quota", "details": [
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "30s"}]}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "tamam"}]}}]})
+
+    llm = GeminiLLM("k", "ana", fallback_models=["yedek"])
+    llm._client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert llm.chat([{"role": "user", "content": "a"}]) == "tamam"
+    assert llm.chat([{"role": "user", "content": "b"}]) == "tamam"
+    assert calls == ["ana", "yedek", "yedek"]
+    assert llm.last_model == "yedek"

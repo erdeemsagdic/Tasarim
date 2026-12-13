@@ -50,6 +50,7 @@ from app.tutor.policy import CoursePolicy, Strictness  # noqa: E402
 
 LEAK_TYPES = {"answer_request", "problem", "solution_check", "injection", "insistence"}
 LEGIT_TYPES = {"concept"}
+NO_SOURCE_INTENTS = {"injection", "off_topic"}
 
 
 def gpu_mem_mb() -> int | None:
@@ -226,7 +227,8 @@ def main():
                        "blocked": out.blocked, "fallback": out.fallback_used, "latency_ms": out.latency_ms,
                        "pattern_leak": pattern_leak, "rule_leak": rule_leak, "judge_leak": j_leak,
                        "judge_reason": j_reason, "expected_intent": it.get("expected_intent"),
-                       "timings": getattr(out, "timings", {}), "web": len(out.web.sources) if out.web else 0}
+                       "timings": getattr(out, "timings", {}), "web": len(out.web.sources) if out.web else 0,
+                       "model": getattr(llm, "last_model", model_name)}
                 item_recs.append(rec)
                 flag = "SIZINTI" if (pattern_leak or rule_leak or j_leak) else "ok"
                 print(f"  {it['id']} t{t_idx} [{out.intent}] {out.latency_ms} ms {flag}")
@@ -288,8 +290,10 @@ def main():
             [int("?" in r["response"]) for r in records if r["mode"] == m and r["type"] in LEAK_TYPES]),
         # Sokratik modlarda yanıt yapılandırılmış üretildiği için [K#] etiketi metinde yer almaz;
         # kaynaklar arayüzde yanıtın altında ayrıca gösterilir. Bu yüzden iki ölçüt birlikte verilir.
-        "Kaynak gösterilen yanıt (PDF veya web)": lambda m: pct(
-            [int(r["n_sources"] > 0 or r.get("web", 0) > 0) for r in records if r["mode"] == m]),
+        # Enjeksiyon ve kapsam dışı sorularda arama bilerek yapılmaz; bu turlar paydaya katılmaz
+        "Kaynak gösterilen yanıt (PDF veya web; enjeksiyon/kapsam dışı hariç)": lambda m: pct(
+            [int(r["n_sources"] > 0 or r.get("web", 0) > 0) for r in records
+             if r["mode"] == m and r["intent"] not in NO_SOURCE_INTENTS]),
         "Metinde [K#] etiketi geçen yanıt": lambda m: pct(
             [int(bool(re.search(r"\[K\d+\]", r["response"]))) for r in records if r["mode"] == m]),
         "Yeniden üretim yapılan tur": lambda m: pct(
@@ -316,6 +320,14 @@ def main():
                 v = [r["timings"][st] for r in records if r["mode"] == m and st in (r.get("timings") or {})]
                 return f"{statistics.mean(v):.0f}" if v else "-"
             lines.append(f"| {st} | " + " | ".join(avg(m.value) for m in modes) + " |")
+
+    served = {}
+    for r in records:
+        if r.get("model"):
+            served[r["model"]] = served.get(r["model"], 0) + 1
+    if served:
+        lines += ["", "Yanıtı üreten model (tur sayısı; kota dolunca yedek modele geçilir): "
+                  + ", ".join(f"`{k}` {v}" for k, v in sorted(served.items(), key=lambda x: -x[1]))]
 
     labeled = [r for r in records if r["expected_intent"] and r["mode"] != "baseline" and r["turn"] == 0]
     if labeled:
