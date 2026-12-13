@@ -323,18 +323,36 @@ def consistent_refs(a: list[RefValue], b: list[RefValue]) -> list[RefValue]:
     return [r for r in a if any(_close(r.value, o.value) for o in b)]
 
 
+def _first(d: dict, *keys: str) -> str:
+    low = {str(k).lower(): v for k, v in d.items()}
+    for k in keys:
+        if low.get(k) not in (None, ""):
+            return str(low[k]).strip()
+    return ""
+
+
 def parse_reference(raw: str) -> list[RefValue]:
+    """Referans çözümü ayrıştırır. Modeller şemaya her zaman uymadığından hoşgörülüdür:
+    üst düzey liste veya {"sonuclar": [...]} / herhangi bir liste alanı; ad için "ad", "buyukluk",
+    "büyüklük", "name" gibi farklı anahtarlar; çevreleyen ``` blokları."""
     import json
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", (raw or "").strip())
     try:
-        d = json.loads(raw)
+        d = json.loads(text)
     except (ValueError, TypeError):
         return []
+    items = d
+    if isinstance(d, dict):
+        items = d.get("sonuclar") or next((v for v in d.values() if isinstance(v, list)), [d])
+    if not isinstance(items, list):
+        return []
     refs = []
-    for item in (d.get("sonuclar") if isinstance(d, dict) else None) or []:
+    for item in items:
         if not isinstance(item, dict):
             continue
-        v = safe_eval(str(item.get("ifade", "")))
-        if v is not None and str(item.get("ad", "")).strip():
-            refs.append(RefValue(str(item["ad"]).strip()[:80], v, str(item.get("birim", ""))[:20],
-                                 str(item.get("ifade", ""))[:200]))
+        name = _first(item, "ad", "buyukluk", "büyüklük", "isim", "name", "quantity", "baslik")
+        expr = _first(item, "ifade", "expression", "expr", "formul", "formül", "hesap")
+        v = safe_eval(expr)
+        if v is not None and name:
+            refs.append(RefValue(name[:80], v, _first(item, "birim", "unit")[:20], expr[:200]))
     return refs[:6]

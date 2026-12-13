@@ -223,3 +223,15 @@ def test_reference_comparison_verdicts():
     assert all("DOĞRU (değer ve birim)" in x for x in r)
     r = compare_to_reference("yayılım 0,015 s buldum, iletim 0,5 s", refs, P)
     assert "YANLIŞ" in r[0] and "DOĞRU (değer ve birim)" in r[1]
+
+
+def test_parse_reference_tolerates_schema_drift():
+    from app.tutor.calc import parse_reference
+    raw = ('[{"buyukluk": "İletim Gecikmesi", "ifade": "(5 * 8 * 10**6) / (10 * 10**6)", "birim": "s"},'
+           ' {"buyukluk": "Yayılım Gecikmesi", "ifade": "(3000 * 1000) / (2 * 10**8)", "birim": "s"}]')
+    refs = parse_reference(raw)
+    assert [(r.name, round(r.value, 4), r.unit) for r in refs] == [("İletim Gecikmesi", 4.0, "s"),
+                                                                    ("Yayılım Gecikmesi", 0.015, "s")]
+    assert parse_reference('```json\n{"sonuclar": [{"ad": "İvme", "ifade": "20/5", "birim": "m/s^2"}]}\n```')[0].value == 4
+    assert parse_reference('{"results": [{"name": "x", "expression": "2*3"}]}')[0].value == 6
+    assert parse_reference("çözemedim") == []
