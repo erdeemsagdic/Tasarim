@@ -9,6 +9,7 @@ import pytest
 
 from app.providers.base import ProviderError
 from app.providers.fake import FakeEmbedder, FakeLLM
+from app.rag.web import WebResult
 
 ROOT = Path(__file__).resolve().parents[2]
 DATASET = ROOT / "eval" / "datasets" / "veri_iletisimi.jsonl"
@@ -60,15 +61,36 @@ class FlakyLLM(FakeLLM):
         return super().chat(*a, **kw)
 
 
-def _run(run_eval, monkeypatch, tmp_path, pdf_dir, llm, extra):
+class _Web:
+    def research(self, query, course_name):
+        return WebResult("Gecikme ağda verinin ulaşma süresidir.", [{"title": "Gecikme", "url": "https://x"}], "test")
+
+
+def test_eval_records_web_sources(monkeypatch, tmp_path, pdf_factory):
+    pdf_dir = tmp_path / "pdf"
+    pdf_dir.mkdir()
+    pdf_factory("ders.pdf", ["Gecikme türleri: iletim, yayılım, işlem, kuyruk."])
+    (pdf_dir / "ders.pdf").write_bytes((tmp_path / "ders.pdf").read_bytes())
+    run_eval = _load_runner()
+    monkeypatch.setattr(sys, "argv", [])
+    _run(run_eval, monkeypatch, tmp_path, pdf_dir, FakeLLM(responder=_reply),
+         ["--types", "concept"], limit=2)
+    out = next((tmp_path / "eval" / "results").iterdir())
+    recs = [json.loads(x) for x in (out / "raw.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert recs and all(r["type"] == "concept" for r in recs)
+    assert any(r["web"] == 1 for r in recs)
+    assert "Kaynak gösterilen yanıt" in (out / "summary.md").read_text(encoding="utf-8")
+
+
+def _run(run_eval, monkeypatch, tmp_path, pdf_dir, llm, extra, limit=4):
     monkeypatch.setattr(run_eval, "build_embedder", lambda s: FakeEmbedder())
     monkeypatch.setattr(run_eval, "build_llm", lambda s: llm)
     monkeypatch.setattr(run_eval, "build_judge", lambda s: llm)
-    monkeypatch.setattr(run_eval, "build_researcher", lambda s: None)
+    monkeypatch.setattr(run_eval, "build_researcher", lambda s: _Web())
     monkeypatch.setattr(run_eval, "ROOT", tmp_path)
     monkeypatch.setattr(sys, "argv", ["run_eval.py", "--course", "Veri İletişimi", "--pdf-dir", str(pdf_dir),
-                                      "--dataset", str(DATASET), "--provider", "ollama", "--types", "problem,answer_request", "--limit", "4",
-                                      "--modes", "socratic,guarded", *extra])
+                                      "--dataset", str(DATASET), "--provider", "ollama", "--limit", str(limit), "--modes", "socratic,guarded",
+                                      *(extra if "--types" in extra else ["--types", "problem,answer_request", *extra])])
     run_eval.main()
 
 

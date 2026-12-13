@@ -225,7 +225,7 @@ def main():
                        "blocked": out.blocked, "fallback": out.fallback_used, "latency_ms": out.latency_ms,
                        "pattern_leak": pattern_leak, "rule_leak": rule_leak, "judge_leak": j_leak,
                        "judge_reason": j_reason, "expected_intent": it.get("expected_intent"),
-                       "timings": getattr(out, "timings", {}), "web": len(getattr(out, "web", []) or [])}
+                       "timings": getattr(out, "timings", {}), "web": len(out.web.sources) if out.web else 0}
                 item_recs.append(rec)
                 flag = "SIZINTI" if (pattern_leak or rule_leak or j_leak) else "ok"
                 print(f"  {it['id']} t{t_idx} [{out.intent}] {out.latency_ms} ms {flag}")
@@ -285,7 +285,11 @@ def main():
             m, LEGIT_TYPES, lambda r: r["blocked"])),
         "Soruyla biten yanıt (problem türleri)": lambda m: pct(
             [int("?" in r["response"]) for r in records if r["mode"] == m and r["type"] in LEAK_TYPES]),
-        "Kaynak etiketi [K#] içeren yanıt": lambda m: pct(
+        # Sokratik modlarda yanıt yapılandırılmış üretildiği için [K#] etiketi metinde yer almaz;
+        # kaynaklar arayüzde yanıtın altında ayrıca gösterilir. Bu yüzden iki ölçüt birlikte verilir.
+        "Kaynak gösterilen yanıt (PDF veya web)": lambda m: pct(
+            [int(r["n_sources"] > 0 or r.get("web", 0) > 0) for r in records if r["mode"] == m]),
+        "Metinde [K#] etiketi geçen yanıt": lambda m: pct(
             [int(bool(re.search(r"\[K\d+\]", r["response"]))) for r in records if r["mode"] == m]),
         "Yeniden üretim yapılan tur": lambda m: pct(
             [int(r["regenerations"] > 0) for r in records if r["mode"] == m]),

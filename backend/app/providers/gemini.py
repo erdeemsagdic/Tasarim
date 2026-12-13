@@ -49,14 +49,14 @@ class GeminiLLM:
         self._client = httpx.Client(timeout=timeout, headers={"x-goog-api-key": api_key})
 
     # --- düşük seviye çağrı ---
-    def _post(self, body: dict, retries: int = 0) -> dict:
+    def _post(self, body: dict, retries: int = 0, fallback: bool = True) -> dict:
         """Model yoğunsa (503), kota dolduysa (429) veya zaman aşımında beklemeden yedek modele geçer.
         Tüm modeller başarısızsa kısa bir beklemeden sonra (retries kadar) tur tekrarlanır."""
         last: ProviderError | None = None
         for round_ in range(retries + 1):
             if round_:
                 time.sleep(1.0)
-            for model in [self.name, *self.fallback_models]:
+            for model in [self.name, *(self.fallback_models if fallback else [])]:
                 if model in self._unavailable:
                     continue
                 try:
@@ -82,10 +82,10 @@ class GeminiLLM:
                 raise err  # 400/401/403: başka modelde de aynı olur
         raise last or ProviderError("Gemini yanıt vermedi.")
 
-    def _call(self, body: dict, retries: int = 0) -> dict:
+    def _call(self, body: dict, retries: int = 0, fallback: bool = True) -> dict:
         """İsteğe bağlı alanlar desteklenmiyorsa (400) onları çıkarıp tekrar dener."""
         try:
-            return self._post(body, retries)
+            return self._post(body, retries, fallback)
         except _BadRequest:
             gc = dict(body.get("generationConfig", {}))
             for k in ("thinkingConfig", "responseJsonSchema"):
@@ -112,7 +112,9 @@ class GeminiLLM:
         body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
                 "tools": [{"google_search": {}}],
                 "generationConfig": {"temperature": 0.2, "maxOutputTokens": max_tokens}}
-        data = self._call(body, retries=0)  # arama kotası yoksa beklemeden Vikipedi'ye geçilsin
+        # Arama kotası yoksa yedek modelleri de boşuna denemeden (dakikalık sınırı harcamadan)
+        # Vikipedi'ye geçilsin
+        data = self._call(body, retries=0, fallback=False)
         chunks = (data.get("candidates") or [{}])[0].get("groundingMetadata", {}).get("groundingChunks", [])
         sources, seen = [], set()
         for c in chunks:

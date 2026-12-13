@@ -256,12 +256,12 @@ class TutorPipeline:
             draft = self.llm.chat(messages)
         else:
             draft = self._generate(messages, intent=intent, level=state.level)
+        lap("yanit_uretimi")
 
         if mode != Mode.GUARDED:
             return done(text=draft, intent=intent.value, intent_method=method, sources=sources, web=web,
                         hint_state=state)
 
-        lap("yanit_uretimi")
         # 5) Guardrail denetimi ve sınırlı yeniden üretim
         log: list[dict] = []
         blocked = False
