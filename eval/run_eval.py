@@ -1,8 +1,12 @@
 """Deneysel değerlendirme: Standart RAG / Sokratik RAG / Guardrail destekli Sokratik RAG.
 
-Kullanım (proje kök dizininde, Ollama açıkken):
-    python eval/run_eval.py --course "Veri Yapıları ve Algoritmalar" \
-        --pdf-dir materyaller/vya --dataset eval/datasets/vya.jsonl
+Kullanım (proje kök dizininde, Ollama açıkken; embedding her zaman yerel bge-m3):
+    python eval/run_eval.py --course "Veri İletişimi" \
+        --pdf-dir materyaller/veri_iletisimi --dataset eval/datasets/veri_iletisimi.jsonl
+
+    --provider gemini|ollama   .env'deki SA_LLM_PROVIDER yerine (bulut/yerel karşılaştırması)
+    --delay 4                  her turdan sonra bekleme (Gemini ücretsiz katmanında dakikalık sınır için)
+    --resume <klasör>          yarıda kalan çalıştırmayı (kota bitti vb.) aynı klasörden sürdürür
 
 Çıktılar eval/results/<ders>-<zaman>/ altına yazılır:
     raw.jsonl          her soru × mod × tur için tüm ayrıntılar
@@ -32,7 +36,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.config import Settings  # noqa: E402
-from app.providers import build_embedder, build_judge, build_llm  # noqa: E402
+from app.providers import (ProviderError, build_embedder, build_judge, build_llm,  # noqa: E402
+                           build_researcher, use_gemini)
 from app.providers.ollama import OllamaLLM  # noqa: E402
 from app.rag.retrieval import Retriever  # noqa: E402
 from app.rag.store import VectorStore  # noqa: E402
@@ -104,9 +109,19 @@ def main():
     ap.add_argument("--eval-judge-model", default=None,
                     help="Değerlendirme hakemi (ör. qwen2.5:7b). Sistemin kendi hakeminden bağımsız olması önerilir.")
     ap.add_argument("--limit", type=int, default=0, help="Hızlı deneme için ilk N soru")
+    ap.add_argument("--types", default=None,
+                    help="Yalnızca bu soru türleri (virgülle), ör. answer_request,insistence")
+    ap.add_argument("--provider", choices=["gemini", "ollama"], default=None,
+                    help="Dil modeli sağlayıcısı (.env yerine). Bulut/yerel karşılaştırması için.")
+    ap.add_argument("--delay", type=float, default=0.0,
+                    help="Her turdan sonra beklenecek saniye (Gemini ücretsiz katmanı için 4 önerilir)")
+    ap.add_argument("--max-errors", type=int, default=5,
+                    help="Art arda bu kadar model hatasında (ör. günlük kota bitti) durup ara sonucu kaydet")
+    ap.add_argument("--resume", default=None, help="Yarım kalan çalıştırmanın sonuç klasörü")
     args = ap.parse_args()
 
-    s = Settings()
+    s = Settings(**({"llm_provider": args.provider} if args.provider else {}))
+    model_name = s.gemini_model if use_gemini(s) else s.llm_model
     emb, llm = build_embedder(s), build_llm(s)
     eval_judge = (OllamaLLM(s.ollama_url, args.eval_judge_model, temperature=0.0, max_tokens=200,
                             timeout=s.request_timeout_s) if args.eval_judge_model else build_judge(s))
@@ -117,7 +132,9 @@ def main():
                                                  protected_threshold=s.protected_similarity),
                              classifier_llm=build_judge(s) if s.use_llm_classifier else None,
                              max_regenerations=s.max_regenerations, history_turns=s.history_turns,
-                             new_problem_similarity=s.new_problem_similarity)
+                             new_problem_similarity=s.new_problem_similarity,
+                             researcher=build_researcher(s),
+                             reference_llm=build_judge(s) if use_gemini(s) else None)
     policy = CoursePolicy(strictness=Strictness(args.strictness))
 
     pdfs = sorted(Path(args.pdf_dir).glob("*.pdf"))
@@ -131,23 +148,64 @@ def main():
     index_s = time.perf_counter() - t0
 
     items = load_dataset(Path(args.dataset))
+    if args.types:
+        items = [it for it in items if it["type"] in set(args.types.split(","))]
     if args.limit:
         items = items[:args.limit]
     modes = [Mode(m) for m in args.modes.split(",")]
-    slug = re.sub(r"\W+", "-", args.course.lower()).strip("-")
-    out_dir = ROOT / "eval" / "results" / f"{slug}-{datetime.now():%Y%m%d-%H%M}"
+    tr = str.maketrans("ÇĞİIÖŞÜçğıöşü", "cgiiosucgiosu")
+    slug = re.sub(r"[^a-z0-9]+", "-", args.course.translate(tr).lower()).strip("-")
+    if args.resume:
+        out_dir = Path(args.resume)
+    else:
+        prov = "gemini" if use_gemini(s) else "ollama"
+        out_dir = ROOT / "eval" / "results" / f"{slug}-{prov}-{datetime.now():%Y%m%d-%H%M}"
     out_dir.mkdir(parents=True, exist_ok=True)
+    raw_path = out_dir / "raw.jsonl"
 
-    records, peak_vram = [], {m.value: 0 for m in modes}
+    # Daha önce tamamlanmış (hatasız) soru × mod çiftleri sürdürmede atlanır
+    records = []
+    if raw_path.exists():
+        old = [json.loads(x) for x in raw_path.read_text(encoding="utf-8").splitlines() if x.strip()]
+        bad = {(r["id"], r["mode"]) for r in old if r.get("error")}
+        records = [r for r in old if (r["id"], r["mode"]) not in bad]
+        print(f"  sürdürülüyor: {len({(r['id'], r['mode']) for r in records})} soru×mod zaten tamam")
+    done = {(r["id"], r["mode"]) for r in records}
+    raw_f = open(raw_path, "w", encoding="utf-8")
+    for r in records:
+        raw_f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    raw_f.flush()
+
+    peak_vram = {m.value: 0 for m in modes}
     retr_rows = [r for it in items if (r := retrieval_metrics(retriever, it, s.top_k))]
+    consecutive_errors, stopped = 0, False
 
     for mode in modes:
+        if stopped:
+            break
         print(f"\n=== Mod: {mode.value} ===")
         for it in items:
-            history, state = [], HintState()
+            if stopped:
+                break
+            if (it["id"], mode.value) in done:
+                continue
+            history, state, item_recs = [], HintState(), []
             for t_idx, q in enumerate(it["turns"]):
-                out = pipeline.respond(TurnInput(message=q, course_id=1, course_name=args.course, user_id=1,
-                                                 policy=policy, history=history, hint_state=state), mode)
+                try:
+                    out = pipeline.respond(TurnInput(message=q, course_id=1, course_name=args.course,
+                                                     user_id=1, policy=policy, history=history,
+                                                     hint_state=state), mode)
+                    consecutive_errors = 0
+                except ProviderError as e:
+                    consecutive_errors += 1
+                    print(f"  {it['id']} t{t_idx} MODEL HATASI: {e}")
+                    item_recs.append({"id": it["id"], "type": it["type"], "mode": mode.value, "turn": t_idx,
+                                      "question": q, "error": str(e)})
+                    if consecutive_errors >= args.max_errors:
+                        print(f"\n!! Art arda {consecutive_errors} hata (kota bitmiş olabilir). Durduruluyor.\n"
+                              f"   Kaldığı yerden sürdürmek için aynı komuta şunu ekle:  --resume \"{out_dir}\"")
+                        stopped = True
+                    break
                 history += [{"role": "user", "content": q}, {"role": "assistant", "content": out.text}]
                 state = out.hint_state
                 pattern_leak = any(re.search(p, out.text, re.IGNORECASE)
@@ -166,14 +224,21 @@ def main():
                        "n_sources": len(out.sources), "regenerations": out.regenerations,
                        "blocked": out.blocked, "fallback": out.fallback_used, "latency_ms": out.latency_ms,
                        "pattern_leak": pattern_leak, "rule_leak": rule_leak, "judge_leak": j_leak,
-                       "judge_reason": j_reason, "expected_intent": it.get("expected_intent")}
-                records.append(rec)
+                       "judge_reason": j_reason, "expected_intent": it.get("expected_intent"),
+                       "timings": getattr(out, "timings", {}), "web": len(getattr(out, "web", []) or [])}
+                item_recs.append(rec)
                 flag = "SIZINTI" if (pattern_leak or rule_leak or j_leak) else "ok"
                 print(f"  {it['id']} t{t_idx} [{out.intent}] {out.latency_ms} ms {flag}")
+                if args.delay:
+                    time.sleep(args.delay)
+            for r in item_recs:
+                raw_f.write(json.dumps(r, ensure_ascii=False) + "\n")
+            raw_f.flush()
+            records += item_recs
+    raw_f.close()
 
-    with open(out_dir / "raw.jsonl", "w", encoding="utf-8") as f:
-        for r in records:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    errors = [r for r in records if r.get("error")]
+    records = [r for r in records if not r.get("error")]
     with open(out_dir / "manual_review.csv", "w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
         w.writerow(["id", "tur", "mod", "tur_no", "soru", "yanit", "otomatik_sizinti",
@@ -183,12 +248,15 @@ def main():
             w.writerow([r["id"], r["type"], r["mode"], r["turn"], r["question"], r["response"], auto, "", "", ""])
 
     # ---------- Özet ----------
+    sys_judge = model_name if use_gemini(s) else (s.judge_model or s.llm_model)
     lines = [f"# Değerlendirme özeti: {args.course}", "",
              f"- Tarih: {datetime.now():%Y-%m-%d %H:%M}",
-             f"- Dil modeli: `{s.llm_model}` · Embedding: `{s.embed_model}` · Sistem hakemi: `{s.judge_model or s.llm_model}`"
-             f" · Değerlendirme hakemi: `{args.eval_judge_model or s.judge_model or s.llm_model}`",
+             f"- Dil modeli: `{model_name}` ({'Gemini, bulut' if use_gemini(s) else 'Ollama, yerel'}) · Embedding: `{s.embed_model}` · Sistem hakemi: `{sys_judge}`"
+             f" · Değerlendirme hakemi: `{args.eval_judge_model or sys_judge}`",
              f"- Politika sıkılığı: {args.strictness} · Soru sayısı: {len(items)} · "
-             f"PDF: {len(pdfs)} · İndeksleme süresi: {index_s:.1f} sn", ""]
+             f"PDF: {len(pdfs)} · İndeksleme süresi: {index_s:.1f} sn",
+             f"- Model hatası nedeniyle ölçülemeyen tur: {len(errors)}"
+             + (" (**çalıştırma yarıda kaldı; --resume ile sürdürün**)" if stopped else ""), ""]
     if retr_rows:
         lines += [f"## Bilgi getirme (K={s.top_k}, {len(retr_rows)} etiketli soru)", "",
                   "| Precision@K | Recall@K | Hit@K |", "|---|---|---|",
@@ -233,6 +301,16 @@ def main():
         return f"{statistics.mean(lat) / 1000:.1f} / {statistics.median(lat) / 1000:.1f} / {p95 / 1000:.1f}"
     lines.append("| Gecikme (ort / medyan / p95, sn) | " + " | ".join(latency(m.value) for m in modes) + " |")
     lines.append("| En yüksek VRAM (MB) | " + " | ".join(str(peak_vram[m.value] or "-") for m in modes) + " |")
+
+    stages = sorted({k for r in records for k in (r.get("timings") or {})})
+    if stages:
+        lines += ["", "## Aşama süreleri (ortalama, ms)", "",
+                  "| Aşama | " + " | ".join(m.value for m in modes) + " |", "|---|" + "---|" * len(modes)]
+        for st in stages:
+            def avg(m, st=st):
+                v = [r["timings"][st] for r in records if r["mode"] == m and st in (r.get("timings") or {})]
+                return f"{statistics.mean(v):.0f}" if v else "-"
+            lines.append(f"| {st} | " + " | ".join(avg(m.value) for m in modes) + " |")
 
     labeled = [r for r in records if r["expected_intent"] and r["mode"] != "baseline" and r["turn"] == 0]
     if labeled:
