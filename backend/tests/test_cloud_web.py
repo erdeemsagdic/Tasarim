@@ -144,3 +144,18 @@ def test_web_answers_when_course_material_missing(pipe):
     out = p.respond(ask("Osmanlı Devleti hangi yıl kuruldu, açıklar mısın?"))
     assert out.web is not None and out.sources == [] and "ders materyalinde bulunamadı" in \
         p.llm.calls[0]["messages"][-1]["content"]
+
+
+def test_search_quota_error_disables_google_temporarily():
+    from app.rag.web import GeminiWebSearch
+    calls = []
+
+    def handler(req):
+        calls.append(1)
+        return httpx.Response(429, json={"error": {"message": "quota"}})
+
+    s = GeminiWebSearch(gemini_with(handler))
+    with pytest.raises(ProviderError):
+        s.research("gecikme nedir", "Ders")
+    assert len(calls) == 1  # beklemeden tek deneme
+    assert s.research("gecikme nedir", "Ders") is None and len(calls) == 1  # bekleme süresinde hiç denenmez

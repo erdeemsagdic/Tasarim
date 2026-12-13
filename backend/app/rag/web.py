@@ -8,6 +8,7 @@ Sağlayıcılar sırayla denenir: Gemini + Google arama (anahtar ve kota varsa),
 ardından Türkçe Vikipedi (anahtarsız, ücretsiz).
 """
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -28,10 +29,24 @@ class WebResearcher(Protocol):
 
 
 class GeminiWebSearch:
+    # Ücretsiz katmanda Google arama kotası sıfır olabilir: kota hatasından sonra bir süre hiç denenmez
+    COOLDOWN_S = 3600
+
     def __init__(self, gemini):
         self.gemini = gemini
+        self.disabled_until = 0.0
 
     def research(self, query: str, course_name: str) -> WebResult | None:
+        if time.time() < self.disabled_until:
+            return None
+        try:
+            return self._research(query, course_name)
+        except ProviderError as e:
+            if type(e).__name__ == "QuotaError":
+                self.disabled_until = time.time() + self.COOLDOWN_S
+            raise
+
+    def _research(self, query: str, course_name: str) -> WebResult | None:
         prompt = (f"\"{course_name}\" dersi bağlamında şu konu hakkında güvenilir kaynaklara dayanarak 3-5 "
                   f"cümlelik, Türkçe ve sade bir özet yaz. Yalnızca kavramsal bilgi ver; sayısal bir problemi "
                   f"çözme, hesap yapma.\n\nKonu/soru: {query}")

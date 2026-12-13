@@ -43,14 +43,14 @@ class GeminiLLM:
         self._client = httpx.Client(timeout=timeout, headers={"x-goog-api-key": api_key})
 
     # --- düşük seviye çağrı ---
-    def _post(self, body: dict) -> dict:
+    def _post(self, body: dict, retries: int = 2) -> dict:
         url = f"{API}/models/{self.name}:generateContent"
-        for attempt in range(3):
+        for attempt in range(retries + 1):
             try:
                 r = self._client.post(url, json=body)
             except httpx.HTTPError as e:
                 raise ProviderError(f"Gemini'ye ulaşılamadı: {e}") from e
-            if r.status_code in (429, 500, 503) and attempt < 2:
+            if r.status_code in (429, 500, 503) and attempt < retries:
                 time.sleep(1.5 * (attempt + 1))  # kota/yoğunluk: kısa bekleyip tekrar dene
                 continue
             if r.status_code >= 400:
@@ -58,10 +58,10 @@ class GeminiLLM:
             return r.json()
         raise ProviderError("Gemini yanıt vermedi.")
 
-    def _call(self, body: dict) -> dict:
+    def _call(self, body: dict, retries: int = 2) -> dict:
         """İsteğe bağlı alanlar desteklenmiyorsa (400) onları çıkarıp tekrar dener."""
         try:
-            return self._post(body)
+            return self._post(body, retries)
         except _BadRequest:
             gc = dict(body.get("generationConfig", {}))
             for k in ("thinkingConfig", "responseJsonSchema"):
@@ -88,7 +88,7 @@ class GeminiLLM:
         body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
                 "tools": [{"google_search": {}}],
                 "generationConfig": {"temperature": 0.2, "maxOutputTokens": max_tokens}}
-        data = self._call(body)
+        data = self._call(body, retries=0)  # arama kotası yoksa beklemeden Vikipedi'ye geçilsin
         chunks = (data.get("candidates") or [{}])[0].get("groundingMetadata", {}).get("groundingChunks", [])
         sources, seen = [], set()
         for c in chunks:
@@ -104,6 +104,10 @@ class _BadRequest(ProviderError):
     pass
 
 
+class QuotaError(ProviderError):
+    """Kota/limit aşıldı (429)."""
+
+
 def _api_error(r: httpx.Response) -> ProviderError:
     try:
         msg = r.json().get("error", {}).get("message", r.text[:300])
@@ -114,7 +118,7 @@ def _api_error(r: httpx.Response) -> ProviderError:
     if r.status_code in (401, 403):
         return ProviderError(f"Gemini API anahtarı geçersiz veya yetkisiz: {msg}")
     if r.status_code == 429:
-        return ProviderError("Gemini kullanım kotası doldu; biraz sonra tekrar deneyin. " + msg[:200])
+        return QuotaError("Gemini kullanım kotası doldu; biraz sonra tekrar deneyin. " + msg[:200])
     return ProviderError(f"Gemini hatası ({r.status_code}): {msg}")
 
 
