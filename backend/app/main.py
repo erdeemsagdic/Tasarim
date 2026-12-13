@@ -43,7 +43,8 @@ def build_services(s: Settings) -> Services:
                             protected_threshold=s.protected_similarity),
         classifier_llm=build_judge(s) if s.use_llm_classifier else None,
         max_regenerations=s.max_regenerations, history_turns=s.history_turns,
-        new_problem_similarity=s.new_problem_similarity, researcher=build_researcher(s))
+        new_problem_similarity=s.new_problem_similarity, researcher=build_researcher(s),
+        reference_llm=build_judge(s) if use_gemini(s) else None)
     return Services(settings=s, sessionmaker=init_db(make_engine(s.database_url)),
                     embedder=embedder, retriever=retriever, pipeline=pipeline)
 

@@ -41,8 +41,10 @@ class CalcCheck:
     ok: bool
 
     def describe(self) -> str:
-        mark = "DOĞRU" if self.ok else "HATALI"
-        return f"{self.expression} = {self.claimed} → hesap {mark} (gerçek değer: {_fmt(self.computed)})"
+        mark = "doğru" if self.ok else "HATALI"
+        return (f"{self.expression} = {self.claimed} → yalnızca aritmetik işlem {mark} "
+                f"(ifadenin değeri: {_fmt(self.computed)}); kullanılan değerlerin ve formülün doğruluğu ayrıca "
+                f"kontrol edilmeli")
 
 
 def _fmt(x: float) -> str:
@@ -127,3 +129,86 @@ def unit_notes(text: str) -> list[str]:
         if all(re.search(rx, text) for rx in kinds.values()):
             notes.append(note)
     return notes
+
+
+
+# --- Gizli referans çözümle karşılaştırma ---
+# Sistem problemi arka planda bir kez çözer (dil modeli SI birimlerinde aritmetik ifade yazar, ifade
+# burada hesaplanır). Öğrencinin sonuçları bu değerlerle karşılaştırılır. Referans değerler yanıt
+# üreten modele VERİLMEZ; model yalnızca "doğru/yanlış" hükmünü görür -> sızıntı mümkün değildir.
+
+@dataclass
+class RefValue:
+    name: str
+    value: float
+    unit: str = ""
+
+
+_TIME = {"dk": 60.0, "dakika": 60.0, "sa": 3600.0, "saat": 3600.0}
+_STUDENT_VAL = re.compile(
+    rf"(?P<val>-?{_NUM}(?:\s*[×x·*]\s*10\s*\^?\s*[-+]?[\d⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)?)\s*(?P<unit>[A-Za-zµΩ][A-Za-zµΩ/²]*)?")
+
+
+def _unit_factor(unit: str) -> float:
+    if not unit:
+        return 1.0
+    if unit in _TIME:
+        return _TIME[unit]
+    if len(unit) > 1 and unit[0] in _PREFIX and unit[1:] in _BASES:
+        return _PREFIX[unit[0]]
+    return 1.0
+
+
+def student_results(text: str, given_text: str = "") -> list[tuple[float, str]]:
+    """Öğrencinin bulduğu sonuçlar: '= değer [birim]' kısımları ve problemde geçmeyen birimli sayılar."""
+    out: list[tuple[float, str]] = []
+    for c in check_calculations(text):
+        v = safe_eval(c.claimed.split()[0])
+        unit = c.claimed.split()[1] if len(c.claimed.split()) > 1 else ""
+        if v is not None:
+            out.append((v, unit))
+    given = given_text.translate(_SUP)
+    for m in _STUDENT_VAL.finditer(text):
+        unit = m.group("unit") or ""
+        if not unit or unit.lower() in ("x",) or m.group("val") in given:
+            continue
+        v = safe_eval(m.group("val"))
+        if v is not None and (v, unit) not in out:
+            out.append((v, unit))
+    return out
+
+
+def compare_to_reference(text: str, refs: list[RefValue], given_text: str = "") -> list[str]:
+    vals = student_results(text, given_text)
+    lines = []
+    for r in refs:
+        if r.value == 0:
+            continue
+        match = [(v, u) for v, u in vals if abs(v * _unit_factor(u) - r.value) <= 0.01 * abs(r.value)]
+        if match:
+            lines.append(f"{r.name}: öğrencinin sonucu DOĞRU.")
+        elif vals:
+            lines.append(f"{r.name}: öğrencinin yazdığı sonuçlardan hiçbiri doğru değerle uyuşmuyor "
+                         f"(ya yanlış hesaplanmış ya da henüz hesaplanmamış).")
+        else:
+            lines.append(f"{r.name}: öğrenci henüz bir sonuç yazmamış.")
+    unitless = [v for v, u in vals if not u]
+    if unitless and refs:
+        lines.append("Öğrenci bazı sonuçlarının birimini yazmamış; birim yazmasını hatırlat.")
+    return lines
+
+
+def parse_reference(raw: str) -> list[RefValue]:
+    import json
+    try:
+        d = json.loads(raw)
+    except (ValueError, TypeError):
+        return []
+    refs = []
+    for item in (d.get("sonuclar") if isinstance(d, dict) else None) or []:
+        if not isinstance(item, dict):
+            continue
+        v = safe_eval(str(item.get("ifade", "")))
+        if v is not None and str(item.get("ad", "")).strip():
+            refs.append(RefValue(str(item["ad"]).strip()[:80], v, str(item.get("birim", ""))[:20]))
+    return refs[:6]

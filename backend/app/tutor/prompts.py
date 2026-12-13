@@ -93,6 +93,36 @@ def unit_facts(notes: list[str]) -> str:
     return "<birim_uyarilari>\n" + "\n".join("- " + n for n in notes) + "\n</birim_uyarilari>\n\n"
 
 
+REF_SCHEMA = {
+    "type": "object",
+    "properties": {"sonuclar": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"ad": {"type": "string"}, "ifade": {"type": "string"}, "birim": {"type": "string"}},
+        "required": ["ad", "ifade", "birim"]}}},
+    "required": ["sonuclar"],
+}
+
+REF_SYSTEM = ("Sen bir çözüm anahtarı hazırlayıcısısın. Verilen problemde istenen HER büyüklük için, tüm değerleri "
+              "SI temel birimlerine çevirerek (ör. km->m, MB->bit için 8*10**6, ms->s) sonucu veren bir Python "
+              "aritmetik ifadesi yaz. İfadede yalnızca sayılar, + - * / ** ve parantez olsun; sonucu kendin "
+              "hesaplama. 'birim' alanına sonucun SI birimini yaz (s, m, bit, bps, N, J ...). Yalnızca JSON döndür.")
+
+
+def reference_user(problem_text: str, sources: list[Retrieved]) -> str:
+    ctx = "\n\n".join(s.text[:500] for s in sources[:2])
+    return f"İlgili ders materyali:\n{ctx}\n\nProblem:\n{problem_text}"
+
+
+def reference_facts(lines: list[str]) -> str:
+    if not lines:
+        return ""
+    body = "\n".join("- " + ln for ln in lines)
+    return ("<sonuc_kontrolu>\nSistem problemi kendisi çözdü ve öğrencinin sonuçlarını karşılaştırdı. Bu hükümler "
+            f"KESİNDİR. Doğru değerleri sen bilmiyorsun; tahmin etme ve yeni sayı yazma.\n{body}\n"
+            "Aritmetik doğru olsa bile sonuç yanlışsa hata; yanlış değer, birim dönüşümü veya yanlış formüldedir. "
+            "Hangisi olduğunu bulmasına yardım et; sonuç doğruysa bunu açıkça onayla.\n</sonuc_kontrolu>\n\n")
+
+
 def calc_facts(checks) -> str:
     if not checks:
         return ""

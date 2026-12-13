@@ -182,7 +182,7 @@ def test_solution_check_uses_calculator_and_skips_assistant_history(setup):
     assert out.intent == "solution_check" and not out.blocked
     assert out.text.startswith("Çözümün doğru") and out.text.endswith("?")
     msgs = llm.calls[0]["messages"]
-    assert "hesap DOĞRU" in msgs[-1]["content"]
+    assert "aritmetik işlem doğru" in msgs[-1]["content"]
     assert all("ESKİ ASİSTAN" not in m["content"] for m in msgs)
     assert llm.calls[0]["schema"]["required"][0] == "degerlendirme"
 
@@ -223,3 +223,23 @@ def test_unit_notes_and_step_filter():
     raw = json.dumps({"aciklama": "A", "formuller": [], "adimlar": ["x"], "soru": "B?"})
     assert prompts.render_reply(raw, level=1) == "A\n\nB?"
     assert "- x" in prompts.render_reply(raw, level=3)
+
+
+def test_solution_check_compares_with_hidden_reference(setup):
+    import json
+    from app.tutor.hints import HintState
+    ref = json.dumps({"sonuclar": [{"ad": "İvme", "ifade": "20/5", "birim": "m/s^2"}]})
+    p, llm = setup([json.dumps({"degerlendirme": "İşlemin doğru ama sonuç tutmuyor.", "hata": "kuvvet değeri",
+                                "soru": "Net kuvvet kaç N verilmiş"}, ensure_ascii=False)])
+    p.reference_llm = FakeLLM(script=[ref])
+    st = HintState(problem_text=Q, level=1)
+    out = p.respond(inp("Çözümümü kontrol eder misin?\n\na = 10 / 5 = 2 m/s²", hint_state=st))
+    prompt = llm.calls[0]["messages"][-1]["content"]
+    assert "İvme: öğrencinin yazdığı sonuçlardan hiçbiri" in prompt
+    assert "4" not in prompt.split("<sonuc_kontrolu>")[1].split("</sonuc_kontrolu>")[0]  # referans değer modele verilmez
+    assert not out.blocked
+    # aynı problem için referans yeniden üretilmez (önbellek)
+    p.llm = FakeLLM(script=['{"degerlendirme": "Çözümün doğru.", "hata": "", "soru": "Neden"}'])
+    out2 = p.respond(inp("Çözümümü kontrol eder misin?\n\na = 20 / 5 = 4 m/s²", hint_state=st))
+    assert "İvme: öğrencinin sonucu DOĞRU" in p.llm.calls[0]["messages"][-1]["content"]
+    assert len(p.reference_llm.calls) == 1

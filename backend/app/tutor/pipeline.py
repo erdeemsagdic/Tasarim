@@ -10,12 +10,12 @@ import time
 from dataclasses import dataclass, field
 from enum import Enum
 
-from ..providers.base import LLM, Embedder
+from ..providers.base import LLM, Embedder, ProviderError
 from ..rag.retrieval import Retriever
 from ..rag.store import Retrieved
 from . import prompts
 from ..rag.web import WebResult
-from .calc import check_calculations, unit_notes
+from .calc import check_calculations, compare_to_reference, parse_reference, unit_notes
 from .classifier import Intent, classify, is_hint_request
 from .guardrail import clean_reply, Guardrail, ProtectedSolution
 from .hints import HintState, next_state
@@ -66,7 +66,7 @@ class TutorPipeline:
     def __init__(self, *, llm: LLM, embedder: Embedder, retriever: Retriever,
                  guardrail: Guardrail, classifier_llm: LLM | None = None,
                  max_regenerations: int = 2, history_turns: int = 3,
-                 new_problem_similarity: float = 0.55, researcher=None):
+                 new_problem_similarity: float = 0.55, researcher=None, reference_llm: LLM | None = None):
         self.llm = llm
         self.embedder = embedder
         self.retriever = retriever
@@ -76,6 +76,9 @@ class TutorPipeline:
         self.history_turns = history_turns
         self.new_problem_similarity = new_problem_similarity
         self.researcher = researcher
+        # Gizli referans çözüm için güvenilir model (yalnızca bulut modelde); None ise karşılaştırma yapılmaz
+        self.reference_llm = reference_llm
+        self._ref_cache: dict[str, list] = {}
 
     def _is_new_problem(self, message: str, state: HintState, intent: Intent) -> bool:
         if intent not in (Intent.PROBLEM, Intent.ANSWER_REQUEST) or not state.problem_text:
@@ -101,6 +104,24 @@ class TutorPipeline:
             return prompts.render_check(raw) or prompts.render_reply(raw) or clean_reply(raw)
         raw = self.llm.chat(messages, temperature=temperature, schema=prompts.REPLY_SCHEMA)
         return prompts.render_reply(raw, level) or clean_reply(raw)
+
+    def _reference(self, problem_text: str, sources: list[Retrieved]) -> list:
+        """Problemin gizli referans sonuçları (önbellekli). Hata durumunda boş liste."""
+        if self.reference_llm is None or not problem_text:
+            return []
+        if problem_text not in self._ref_cache:
+            try:
+                raw = self.reference_llm.chat(
+                    [{"role": "system", "content": prompts.REF_SYSTEM},
+                     {"role": "user", "content": prompts.reference_user(problem_text, sources)}],
+                    temperature=0.0, schema=prompts.REF_SCHEMA, max_tokens=600)
+                refs = parse_reference(raw)
+            except ProviderError:
+                return []
+            if len(self._ref_cache) > 200:
+                self._ref_cache.clear()
+            self._ref_cache[problem_text] = refs
+        return self._ref_cache[problem_text]
 
     def _single_question(self, inp: TurnInput, intent: Intent, state: HintState,
                          sources: list[Retrieved]) -> str | None:
@@ -201,6 +222,8 @@ class TutorPipeline:
             if intent == Intent.SOLUTION_CHECK:
                 # İşlemler modelden bağımsız olarak doğrulanır
                 facts += prompts.calc_facts(check_calculations(inp.message))
+                refs = self._reference(state.problem_text, sources)
+                facts += prompts.reference_facts(compare_to_reference(inp.message, refs, state.problem_text))
         same_problem = intent in (Intent.PROBLEM, Intent.ANSWER_REQUEST) and state.level > 1
         turn = [*history, {"role": "user", "content": prompts.user_turn(
             inp.message, sources, state.problem_text, reminder=reminder, facts=facts,
