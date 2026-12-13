@@ -33,32 +33,52 @@ def _to_contents(messages: list[dict]) -> tuple[str, list[dict]]:
 
 class GeminiLLM:
     def __init__(self, api_key: str, model: str, *, temperature: float = 0.3, max_tokens: int = 1024,
-                 timeout: float = 60.0, disable_thinking: bool = True):
+                 timeout: float = 30.0, disable_thinking: bool = True,
+                 fallback_models: list[str] | None = None):
         if not api_key:
             raise ProviderError("Gemini API anahtarı tanımlı değil (backend/.env içinde SA_GEMINI_API_KEY).")
         self.name = model
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.disable_thinking = disable_thinking
+        self.fallback_models = [m for m in (fallback_models or []) if m and m != model]
+        self._unavailable: set[str] = set()
+        self.last_model = model
         self._client = httpx.Client(timeout=timeout, headers={"x-goog-api-key": api_key})
 
     # --- düşük seviye çağrı ---
-    def _post(self, body: dict, retries: int = 2) -> dict:
-        url = f"{API}/models/{self.name}:generateContent"
-        for attempt in range(retries + 1):
-            try:
-                r = self._client.post(url, json=body)
-            except httpx.HTTPError as e:
-                raise ProviderError(f"Gemini'ye ulaşılamadı: {e}") from e
-            if r.status_code in (429, 500, 503) and attempt < retries:
-                time.sleep(1.5 * (attempt + 1))  # kota/yoğunluk: kısa bekleyip tekrar dene
-                continue
-            if r.status_code >= 400:
-                raise _api_error(r)
-            return r.json()
-        raise ProviderError("Gemini yanıt vermedi.")
+    def _post(self, body: dict, retries: int = 1) -> dict:
+        """Model yoğunsa (503), kota dolduysa (429) veya zaman aşımında beklemeden yedek modele geçer.
+        Tüm modeller başarısızsa kısa bir beklemeden sonra (retries kadar) tur tekrarlanır."""
+        last: ProviderError | None = None
+        for round_ in range(retries + 1):
+            if round_:
+                time.sleep(1.0)
+            for model in [self.name, *self.fallback_models]:
+                if model in self._unavailable:
+                    continue
+                try:
+                    r = self._client.post(f"{API}/models/{model}:generateContent", json=body)
+                except httpx.TimeoutException:
+                    last = ProviderError(f"Gemini ({model}) zaman aşımı")
+                    continue
+                except httpx.HTTPError as e:
+                    raise ProviderError(f"Gemini'ye ulaşılamadı: {e}") from e
+                if r.status_code < 400:
+                    self.last_model = model
+                    return r.json()
+                err = _api_error(r)
+                if r.status_code == 404:  # model kapatılmış/yok: bu oturumda bir daha deneme
+                    self._unavailable.add(model)
+                    last = err
+                    continue
+                if r.status_code in (429, 500, 503, 504):
+                    last = err
+                    continue
+                raise err  # 400/401/403: başka modelde de aynı olur
+        raise last or ProviderError("Gemini yanıt vermedi.")
 
-    def _call(self, body: dict, retries: int = 2) -> dict:
+    def _call(self, body: dict, retries: int = 1) -> dict:
         """İsteğe bağlı alanlar desteklenmiyorsa (400) onları çıkarıp tekrar dener."""
         try:
             return self._post(body, retries)

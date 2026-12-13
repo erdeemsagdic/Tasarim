@@ -182,3 +182,45 @@ def test_wikipedia_drops_irrelevant_pages():
 
     w._client = httpx.Client(transport=httpx.MockTransport(junk))
     assert w.research("iletim gecikmesi nedir", "Veri İletişimi") is None  # alakasız sonuç gösterilmez
+
+
+def test_gemini_switches_to_fallback_model_when_busy():
+    tried = []
+
+    def handler(req):
+        model = req.url.path.split("/")[-1].split(":")[0]
+        tried.append(model)
+        if model == "ana-model":
+            return httpx.Response(503, json={"error": {"message": "high demand"}})
+        if model == "kapali-model":
+            return httpx.Response(404, json={"error": {"message": "no longer available"}})
+        return ok("yedekten yanıt")
+
+    g = GeminiLLM("k", "ana-model", fallback_models=["kapali-model", "yedek-model"])
+    g._client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert g.chat([{"role": "user", "content": "x"}]) == "yedekten yanıt" and g.last_model == "yedek-model"
+    assert tried == ["ana-model", "kapali-model", "yedek-model"]
+    tried.clear()
+    g.chat([{"role": "user", "content": "x"}])
+    assert "kapali-model" not in tried  # kapatılmış model bir daha denenmez
+
+
+def test_fallback_llm_uses_local_model_when_cloud_fails():
+    from app.providers.base import FallbackLLM
+
+    class Down:
+        name = "bulut"
+
+        def chat(self, messages, **kw):
+            raise ProviderError("Gemini hatası (503): yoğun")
+
+    local = FakeLLM(script=["yerel yanıt"])
+    assert FallbackLLM(Down(), local).chat([{"role": "user", "content": "x"}], schema={"a": 1}) == "yerel yanıt"
+    assert local.calls[0]["schema"] == {"a": 1}
+
+    class BadKey(Down):
+        def chat(self, messages, **kw):
+            raise ProviderError("Gemini API anahtarı geçersiz")
+
+    with pytest.raises(ProviderError, match="anahtar"):
+        FallbackLLM(BadKey(), FakeLLM()).chat([{"role": "user", "content": "x"}])

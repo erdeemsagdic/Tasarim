@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     llm_provider: str = "ollama"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    # Model yoğunsa (503) sırayla denenecek yedekler; hepsi başarısızsa yerel Ollama modeli kullanılır
+    gemini_fallback_models: list[str] = ["gemini-3.1-flash-lite", "gemini-flash-latest"]
+    local_fallback: bool = True
     # --- Web desteği (yalnızca kavram sorularında, dersin politikasında açıksa) ---
     web_search: bool = True          # Gemini + Google arama (anahtar varsa), olmazsa Vikipedi
     wikipedia_lang: str = "tr"
