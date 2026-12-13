@@ -1,4 +1,5 @@
 """Sohbet oturumları ve Sokratik soru-cevap."""
+import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,6 +13,7 @@ from ..tutor.policy import CoursePolicy
 from .deps import Services, current_user, get_course_for_member, get_db, get_services
 from .schemas import MessageIn, MessageOut, SessionIn, SessionOut
 
+log = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api", tags=["chat"])
 
 
@@ -72,6 +74,8 @@ def send_message(session_id: int, body: MessageIn, user: User = Depends(current_
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
                             f"Dil modeline ulaşılamadı: {e}") from e
 
+    log.info("yanıt %d ms | tür=%s | yeniden üretim=%d | aşamalar: %s", out.latency_ms, out.intent,
+             out.regenerations, ", ".join(f"{k}={v}" for k, v in out.timings.items()))
     db.add(Message(session_id=s.id, role="user", content=turn.message, intent=out.intent))
     reply = Message(
         session_id=s.id, role="assistant", content=out.text, intent=out.intent,

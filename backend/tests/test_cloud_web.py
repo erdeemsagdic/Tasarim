@@ -159,3 +159,26 @@ def test_search_quota_error_disables_google_temporarily():
         s.research("gecikme nedir", "Ders")
     assert len(calls) == 1  # beklemeden tek deneme
     assert s.research("gecikme nedir", "Ders") is None and len(calls) == 1  # bekleme süresinde hiç denenmez
+
+
+def test_wikipedia_drops_irrelevant_pages():
+    def handler(req):
+        if req.url.path.endswith("api.php"):
+            return httpx.Response(200, json={"query": {"search": [
+                {"title": "Hava savunma savaşı", "snippet": "hava savunması"},
+                {"title": "Gecikme (iletişim)", "snippet": "iletim gecikmesi ve yayılım"}]}})
+        return httpx.Response(200, json={"extract": "İletim gecikmesi, paketin hatta yerleştirilme süresidir.",
+                                         "content_urls": {"desktop": {"page": "https://tr.wikipedia.org/wiki/G"}}})
+
+    w = WikipediaSearch()
+    w._client = httpx.Client(transport=httpx.MockTransport(handler))
+    res = w.research("iletim gecikmesi nedir", "Veri İletişimi")
+    assert [s["title"] for s in res.sources] == ["Vikipedi – Gecikme (iletişim)"]
+
+    def junk(req):
+        if req.url.path.endswith("api.php"):
+            return httpx.Response(200, json={"query": {"search": [{"title": "Matematik tarihi", "snippet": "tarih"}]}})
+        return httpx.Response(200, json={"extract": "Matematiğin tarihi."})
+
+    w._client = httpx.Client(transport=httpx.MockTransport(junk))
+    assert w.research("iletim gecikmesi nedir", "Veri İletişimi") is None  # alakasız sonuç gösterilmez

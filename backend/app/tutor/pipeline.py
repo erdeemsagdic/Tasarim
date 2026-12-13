@@ -54,6 +54,7 @@ class TurnOutput:
     blocked: bool = False          # en az bir taslak engellendi mi
     latency_ms: int = 0
     web: WebResult | None = None   # kavram sorularında web desteği
+    timings: dict = field(default_factory=dict)  # aşama süreleri (ms): darboğaz analizi için
 
 
 def _cos(a, b):
@@ -119,12 +120,21 @@ class TutorPipeline:
 
     def respond(self, inp: TurnInput, mode: Mode = Mode.GUARDED) -> TurnOutput:
         t0 = time.perf_counter()
+        timings: dict[str, int] = {}
+        last = [t0]
+
+        def lap(name: str):
+            now = time.perf_counter()
+            timings[name] = timings.get(name, 0) + int((now - last[0]) * 1000)
+            last[0] = now
         prev_user = next((m["content"] for m in reversed(inp.history) if m["role"] == "user"), None)
         state = inp.hint_state
 
         def done(**kw) -> TurnOutput:
             out = TurnOutput(**kw)
             out.latency_ms = int((time.perf_counter() - t0) * 1000)
+            lap("denetim_ve_yeniden_uretim" if "yanit_uretimi" in timings else "diger")
+            out.timings = timings
             return out
 
         # 1) Girdi analizi
@@ -143,12 +153,14 @@ class TutorPipeline:
                 return done(text=prompts.OFF_TOPIC, intent=intent.value, intent_method=method,
                             sources=[], hint_state=state)
 
+        lap("siniflandirma")
         # 2) Yetki filtreli bilgi getirme
         if state.problem_text and intent in (Intent.ANSWER_REQUEST, Intent.SOLUTION_CHECK):
             query = f"{state.problem_text}\n{inp.message}"
         else:
             query = Retriever.build_query(inp.message, prev_user)
         sources = self.retriever.retrieve(query, course_id=inp.course_id, user_id=inp.user_id)
+        lap("pdf_arama")
         web = None
         if (intent == Intent.CONCEPT and mode != Mode.BASELINE and self.researcher is not None
                 and inp.policy.web_support):
@@ -158,6 +170,7 @@ class TutorPipeline:
             return done(text=prompts.INSUFFICIENT_SOURCE, intent=intent.value, intent_method=method,
                         sources=[], hint_state=state)
 
+        lap("web_arama")
         # 3) İpucu seviyesi
         hint_requested = inp.hint_button or is_hint_request(inp.message)
         if mode != Mode.BASELINE:
@@ -165,6 +178,7 @@ class TutorPipeline:
                                is_new_problem=self._is_new_problem(inp.message, state, intent),
                                hint_requested=hint_requested)
 
+        lap("ipucu_durumu")
         # 4) Yanıt üretimi
         if mode == Mode.BASELINE:
             system = prompts.baseline_system(inp.course_name)
@@ -201,6 +215,7 @@ class TutorPipeline:
             return done(text=draft, intent=intent.value, intent_method=method, sources=sources, web=web,
                         hint_state=state)
 
+        lap("yanit_uretimi")
         # 5) Guardrail denetimi ve sınırlı yeniden üretim
         log: list[dict] = []
         blocked = False

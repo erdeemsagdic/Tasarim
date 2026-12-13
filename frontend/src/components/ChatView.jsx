@@ -159,7 +159,7 @@ function Bubble({ m }) {
         </div>
         <div className="flex flex-wrap gap-3 mt-1 text-[11px] text-slate-400">
           {m.intent && <span>{INTENTS[m.intent] || m.intent}</span>}
-          <HintMeter level={m.hint_level} />
+          <HintMeter level={m.intent === 'concept' ? null : m.hint_level} />
           {(m.regenerations > 0 || m.fallback_used) &&
             <span title="Taslak yanıt cevap sızıntısı denetiminden geçemediği için yeniden düzenlendi">🛡️ Denetlendi ve düzenlendi</span>}
           {m.latency_ms > 0 && <span>{(m.latency_ms / 1000).toFixed(1)} sn</span>}

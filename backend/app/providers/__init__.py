@@ -27,7 +27,7 @@ def build_judge(s: Settings) -> LLM:
 
 
 def build_embedder(s: Settings) -> Embedder:
-    return OllamaEmbedder(s.ollama_url, s.embed_model, timeout=s.request_timeout_s, cpu_only=s.embed_on_cpu)
+    return OllamaEmbedder(s.ollama_url, s.embed_model, timeout=s.request_timeout_s, cpu_only=s.embed_on_cpu and not use_gemini(s))
 
 
 def build_researcher(s: Settings):

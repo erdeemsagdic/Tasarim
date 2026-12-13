@@ -110,8 +110,9 @@ def render_check(raw: str) -> str | None:
     if not isinstance(d, dict) or not str(d.get("degerlendirme", "")).strip():
         return None
     parts = [str(d["degerlendirme"]).strip()]
-    if str(d.get("hata", "")).strip():
-        parts.append(str(d["hata"]).strip())
+    hata = str(d.get("hata", "")).strip().rstrip(".")
+    if hata and hata.lower() not in ("yok", "hata yok", "-"):
+        parts.append(f"📍 Hatanın yeri: {hata[0].upper() + hata[1:]}.")
     q = str(d.get("soru", "")).strip()
     if q:
         parts.append(q if q.endswith("?") else q.rstrip(".") + "?")

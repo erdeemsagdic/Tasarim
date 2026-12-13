@@ -60,6 +60,17 @@ _STOP = {"nedir", "ne", "nasıl", "neden", "açıklar", "mısın", "misin", "mi"
          "arasındaki", "fark", "farkı", "hakkında", "bilgi", "verir", "anlatır", "lütfen", "bu", "şu"}
 
 
+def _stem(w: str) -> str:
+    return w.lower()[:5]  # Türkçe ekleri kabaca yok say ("gecikmesi" ~ "gecikme")
+
+
+def _relevant(words: list[str], text: str, min_ratio: float = 0.6) -> bool:
+    """Sorudaki anahtar kelimelerin en az %60'ı sayfanın başlığında/özetinde geçmeli."""
+    have = {_stem(w) for w in re.findall(r"\w+", text.lower())}
+    keys = {_stem(w) for w in words if len(w) > 2}
+    return bool(keys) and len(keys & have) / len(keys) >= min_ratio
+
+
 class WikipediaSearch:
     """Vikipedi arama + özet (anahtar gerektirmez)."""
 
@@ -75,21 +86,25 @@ class WikipediaSearch:
         try:
             r = self._client.get(f"{self.base}/w/api.php", params={
                 "action": "query", "list": "search", "srsearch": " ".join(words[:8]),
-                "srlimit": 2, "format": "json"})
+                "srlimit": 5, "format": "json"})
             r.raise_for_status()
             hits = r.json().get("query", {}).get("search", [])
             summaries, sources = [], []
             for h in hits:
                 title = h["title"]
+                if not _relevant(words, title + " " + h.get("snippet", "")):
+                    continue  # ör. "iletim gecikmesi" -> "Hava savunma savaşı" gibi alakasız sonuçlar
                 s = self._client.get(f"{self.base}/api/rest_v1/page/summary/{title.replace(' ', '_')}")
                 if s.status_code != 200:
                     continue
                 d = s.json()
-                if d.get("extract"):
+                if d.get("extract") and _relevant(words, title + " " + d["extract"]):
                     summaries.append(d["extract"])
                     url = d.get("content_urls", {}).get("desktop", {}).get("page") or \
                         f"{self.base}/wiki/{title.replace(' ', '_')}"
                     sources.append({"title": f"Vikipedi – {title}", "url": url})
+                    if len(sources) == 2:
+                        break
         except (httpx.HTTPError, ValueError, KeyError):
             return None
         if not summaries:
