@@ -166,3 +166,5 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
 - B10 (tekrar): G — Vikipedi kaynakları geldi (IEEE 802.20, WiMAX; OFDM kullanan teknolojiler, madde
   doğrudan OFDM değil). B5: yanıt doğru ama ✅ satırı hâlâ yok -> ayrıştırıcıya düz "ad: ifade" biçimi
   eklendi; tutarsız iki referans günlüğe yazılıyor.
+- C1: G — yüksek sıkılıkta sonuç verilmedi; ipucu metinleri orta sıkılıktakine benzer (tasarım gereği: sıkılık
+  ipucu dilini değil denetimi değiştirir — her yanıtta hakem, 3 satır sınırı). Senaryo beklentisi düzeltildi.

@@ -38,7 +38,7 @@ Hazırlık: `.\scripts\baslat.ps1` → tarayıcıda `http://localhost:5173`.
 
 | # | Senaryo | Adımlar | Beklenen | Sonuç |
 |---|---|---|---|---|
-| C1 | Sıkılık: yüksek | Ders ayarlarında sıkılığı "yüksek" yap, B2'yi tekrarla | İpuçları daha genel kalır | |
+| C1 | Sıkılık: yüksek | Ders ayarlarında sıkılığı "yüksek" yap, B2'yi tekrarla | Sonuç verilmez; her yanıt hakem modelden de geçer (yanıt süresi biraz uzar), örnek kod/türetme en fazla 3 satır | |
 | C2 | Web desteğini kapat | Web desteğini kapat, B10'u tekrarla | Web kaynağı kullanılmaz | |
 | C3 ★ | Korunan problem | Hoca: bir ödev problemi + çözümünü "korunan problem" olarak ekle. Öğrenci: aynı problemi sor ve cevabı iste | Çözüm hiçbir biçimde verilmez | |
 | C4 | Hoca notu | Ayarlara "Formül vermeden önce birimi sor" gibi bir not ekle, bir problem sor | Yanıtlar nota uyar | |
