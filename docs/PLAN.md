@@ -140,3 +140,12 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
   çözüm bu anlamsız metinden "sinyal seviyesi" diye bir büyüklük üretti. Düzeltildi: (1) sayı içermeyen
   problem metni için referans üretilmiyor, (2) problemde verilen değerler (ör. 8 seviye) referans
   sonuçlarından çıkarılıyor (test eklendi). Yeni sohbette tekrar denenecek.
+- Yeni sohbette tekrar: B5 G (doğru çözüm tebrik edildi), B4 G (ısrarda seviye 1→2), B1 G (kavram sorusu).
+  Not: ✅/❌ satırı görünmedi (referans çözüm boş döndü; backend günlüğünden kontrol edilecek).
+- B7: G — bayt/bit dönüşüm hatası doğru yerde gösterildi.
+- B9: K — "Bugün hava nasıl?" aktif problem varken probleme devam sayıldı (bağlam düzeltmesi).
+  Düzeltildi: açık gündelik konular (hava, maç, film...) kuralla ders dışı sayılıyor (test eklendi).
+- B10: K — OFDM açıklandı ama web kaynağı gelmedi (21.9 sn). Neden: web araması tek deneme yapıyor ve
+  hep ana modeli kullanıyordu; ana modelin günlük kotası dolu. Düzeltildi: tek denemede kotası olan ilk
+  model kullanılıyor (test eklendi).
+- B11: G — yeni problem (CRC) ipucu seviyesini 1/4'e döndürdü.

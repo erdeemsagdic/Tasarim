@@ -249,6 +249,8 @@ def test_parse_reference_tolerates_schema_drift():
     ("OSI modelinde veri bağı katmanının görevleri nelerdir?", "concept"),
     ("Nyquist bit hızı ile Shannon kapasitesi arasındaki fark nedir?", "concept"),
     ("802.11 nedir?", "concept"),
+    ("Bugün hava nasıl?", "off_topic"),
+    ("Yarın İstanbul'da hava nasıl olacak?", "off_topic"),
 ])
 def test_classifier_eval_regressions(msg, expected):
     from app.tutor.classifier import classify_rules
@@ -276,3 +278,25 @@ def test_gemini_cooldown_skips_quota_exhausted_model():
     assert llm.chat([{"role": "user", "content": "b"}]) == "tamam"
     assert calls == ["ana", "yedek", "yedek"]
     assert llm.last_model == "yedek"
+
+
+def test_gemini_single_try_uses_model_with_quota():
+    """Web araması tek deneme yapar; ana model kotadaysa yedek modelle yapılır."""
+    import httpx
+    from app.providers.gemini import GeminiLLM
+
+    calls = []
+
+    def handler(req):
+        model = req.url.path.split("/models/")[1].split(":")[0]
+        calls.append(model)
+        if model == "ana":
+            return httpx.Response(429, json={"error": {"message": "quota"}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "özet"}]},
+                                                        "groundingMetadata": {}}]})
+
+    llm = GeminiLLM("k", "ana", fallback_models=["yedek"])
+    llm._client = httpx.Client(transport=httpx.MockTransport(handler))
+    llm.chat([{"role": "user", "content": "a"}])          # ana: 429 -> bekleme listesine girer
+    text, _ = llm.search("OFDM nedir?")
+    assert text == "özet" and calls == ["ana", "yedek", "yedek"]

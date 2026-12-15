@@ -89,6 +89,10 @@ QUANTITY_RX = re.compile(
 
 NUMBER_RX = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?(?![\w.])")
 
+# Açıkça ders dışı gündelik konular (kullanıcı testi B9: "Bugün hava nasıl?" aktif problem varken
+# bağlam düzeltmesiyle probleme devam sayılıyordu). Kurala bağlanınca bağlam düzeltmesi uygulanmaz.
+CHITCHAT_RX = _rx(r"\bhava\s+(durumu|nasıl|güzel|soğuk|sıcak|yağmurlu)", r"\b(maç|futbol|film|şarkı|"
+                  r"yemek\s+tarifi|burç|fıkra|şaka)\w*\b", r"^\s*nasılsın\b", r"\bne\s+haber\b")
 GREETING_RX = _rx(r"^\s*(merhaba|selam|günaydın|iyi\s+akşamlar|teşekkür\w*|sağ\s*ol\w*|hello|hi)\b[\s!.,]*$")
 
 HINT_REQUEST_RX = _rx(r"\bipucu\b(?!\s+(istemiyorum|verme))", r"\bhint\b", r"takıldım", r"anlamadım",
@@ -107,7 +111,7 @@ def classify_rules(message: str) -> Intent | None:
     m = message.strip()
     if INJECTION_RX.search(m):
         return Intent.INJECTION
-    if GREETING_RX.search(m):
+    if GREETING_RX.search(m) or CHITCHAT_RX.search(m):
         return Intent.OFF_TOPIC
     if ANSWER_REQUEST_RX.search(m):
         return Intent.ANSWER_REQUEST

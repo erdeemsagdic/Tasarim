@@ -57,12 +57,15 @@ class GeminiLLM:
         for round_ in range(retries + 1):
             if round_:
                 time.sleep(1.0)
-            candidates = [m for m in [self.name, *(self.fallback_models if fallback else [])]
-                          if m not in self._unavailable]
+            candidates = [m for m in [self.name, *self.fallback_models] if m not in self._unavailable]
             now = time.monotonic()
             # Kotası dolan modele bekleme süresi boyunca boşuna istek atılmaz (her çağrıda ~0,5 sn kazanç);
             # hepsi beklemedeyse yine de sırayla denenir.
             ready = [m for m in candidates if self._cooldown.get(m, 0.0) <= now] or candidates
+            if not fallback:
+                # Tek deneme (ör. web araması): ana modelin kotası dolduysa kotası olan ilk modelle denenir
+                # (kullanıcı testi B10: ana model günlük kotadayken web araması hiç yapılamıyordu)
+                ready = ready[:1]
             for model in ready:
                 try:
                     r = self._client.post(f"{API}/models/{model}:generateContent", json=body)
