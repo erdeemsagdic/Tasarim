@@ -7,6 +7,7 @@ kullanılmaz (web'de hazır çözüm bulunabilir -> cevap sızıntısı riski).
 Sağlayıcılar sırayla denenir: Gemini + Google arama (anahtar ve kota varsa),
 ardından Türkçe Vikipedi (anahtarsız, ücretsiz).
 """
+import logging
 import re
 import time
 from dataclasses import dataclass, field
@@ -15,6 +16,8 @@ from typing import Protocol
 import httpx
 
 from ..providers.base import ProviderError
+
+_log = logging.getLogger("uvicorn.error")
 
 
 @dataclass
@@ -120,10 +123,14 @@ class ChainResearcher:
 
     def research(self, query: str, course_name: str) -> WebResult | None:
         for r in self.researchers:
+            name = type(r).__name__
             try:
                 res = r.research(query, course_name)
-            except ProviderError:
+            except ProviderError as e:
+                _log.info("web araması (%s) başarısız: %s", name, str(e)[:120])
                 continue
             if res and res.summary.strip():
+                _log.info("web araması (%s): %d kaynak", name, len(res.sources))
                 return res
+            _log.info("web araması (%s): sonuç yok", name)
         return None

@@ -25,6 +25,24 @@ def _own_session(session_id: int, db: Session, user: User) -> ChatSession:
     return s
 
 
+_SKIP_INTENTS = {"off_topic", "injection"}
+
+
+def _tutor_history(messages) -> list[dict]:
+    """Modele verilecek sohbet geçmişi. Ders dışı ve enjeksiyon turları (ve onlara verilen sabit yanıtlar)
+    çıkarılır: kullanıcı testi B10'da "Bugün hava nasıl?" sonrası sorulan kısa "OFDM nedir?" sorusu
+    önceki mesajla birleştirilip hava durumu hakkında yanıt üretilmişti."""
+    out, skip_reply = [], False
+    for m in messages:
+        if m.role == "user":
+            skip_reply = m.intent in _SKIP_INTENTS
+            if not skip_reply:
+                out.append({"role": "user", "content": m.content})
+        elif not skip_reply:
+            out.append({"role": m.role, "content": m.content})
+    return out
+
+
 @router.get("/courses/{course_id}/sessions", response_model=list[SessionOut])
 def list_sessions(course_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     get_course_for_member(course_id, db, user)
@@ -60,7 +78,7 @@ def send_message(session_id: int, body: MessageIn, user: User = Depends(current_
                  db: Session = Depends(get_db), svc: Services = Depends(get_services)):
     s = _own_session(session_id, db, user)
     course = get_course_for_member(s.course_id, db, user)
-    history = [{"role": m.role, "content": m.content} for m in s.messages]
+    history = _tutor_history(s.messages)
     protected = [ProtectedSolution(p.id, p.solution_embedding) for p in db.scalars(
         select(ProtectedProblem).where(ProtectedProblem.course_id == course.id))]
     turn = TurnInput(

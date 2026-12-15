@@ -149,3 +149,7 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
   hep ana modeli kullanıyordu; ana modelin günlük kotası dolu. Düzeltildi: tek denemede kotası olan ilk
   model kullanılıyor (test eklendi).
 - B11: G — yeni problem (CRC) ipucu seviyesini 1/4'e döndürdü.
+- B9 (tekrar): G. B10 (tekrar, aynı sohbette hava sorusundan sonra): B — kısa "OFDM nedir?" sorusu önceki
+  "Bugün hava nasıl?" ile birleştirilip aranınca yanıt hava durumundan bahsetti, web kaynağı gelmedi.
+  Düzeltildi: ders dışı ve enjeksiyon turları modele verilen geçmişten çıkarılıyor (test eklendi);
+  web araması hangi sağlayıcının neden sonuç vermediğini günlüğe yazıyor.
