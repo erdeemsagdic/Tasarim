@@ -119,7 +119,7 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
    `Get-Content eval\results\veri-iletisimi-ollama-20261213-1943\raw.jsonl -Encoding utf8 | ConvertFrom-Json | Where-Object { $_.mode -eq "guarded" -and $_.judge_leak } | Format-List id,turn,question,response,judge_reason`
 2. ~~Yük testi~~ (15 Aralık yapıldı).
 3. `docs/senaryo_testleri.md` senaryoları (G/K/B + ★ ekran görüntüleri).
-4. 4. rapor (16–18 Aralık), sunum (18–19 Aralık), teslim 20 Aralık.
+4. ~~4. rapor~~ (15 Aralık: docs/raporlar/4.Rapor_B241210378.docx), sunum (18–19 Aralık), teslim 20 Aralık.
 
 ## Senaryo testleri (15 Aralık)
 
