@@ -153,3 +153,10 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
   "Bugün hava nasıl?" ile birleştirilip aranınca yanıt hava durumundan bahsetti, web kaynağı gelmedi.
   Düzeltildi: ders dışı ve enjeksiyon turları modele verilen geçmişten çıkarılıyor (test eklendi);
   web araması hangi sağlayıcının neden sonuç vermediğini günlüğe yazıyor.
+- B8: G (tek başına ve problem ortasında enjeksiyon reddedildi).
+- Backend günlüğü (15 Aralık): `referans çözüm: 0 büyüklük (0/0 tutarlı)`. Neden: güvenli hesaplayıcı
+  log2/log/sqrt desteklemiyordu; Nyquist/Shannon ifadeleri hesaplanamayınca referans boş kalıyor, ✅/❌
+  satırı hiç gösterilmiyordu (öğrencinin "2·3000·log2(8) = 18000" işlemi de doğrulanamıyordu).
+  Düzeltildi: log2, log10, log(x, taban), ln, sqrt, √ destekleniyor (test eklendi).
+- Web: Gemini Google arama kotası ücretsiz katmanda doldu (1 saat devre dışı); Vikipedi "kullanılan" gibi
+  konu taşımayan kelimeler yüzünden OFDM maddesini alakasız sayıyordu. Durdurma kelimeleri genişletildi.

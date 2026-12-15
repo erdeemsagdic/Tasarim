@@ -300,3 +300,18 @@ def test_gemini_single_try_uses_model_with_quota():
     llm.chat([{"role": "user", "content": "a"}])          # ana: 429 -> bekleme listesine girer
     text, _ = llm.search("OFDM nedir?")
     assert text == "özet" and calls == ["ana", "yedek", "yedek"]
+
+
+def test_safe_eval_supports_logarithms():
+    """Kullanıcı testi B5: Nyquist/Shannon ifadelerindeki log2 hesaplanamadığı için referans çözüm boş
+    dönüyor ve ✅/❌ satırı hiç gösterilmiyordu."""
+    from app.tutor.calc import check_calculations, safe_eval
+    assert safe_eval("2*3000*log2(8)") == 18000
+    assert safe_eval("3000*math.log2(1+63)") == 18000
+    assert safe_eval("2 * 3 * 10**3 * math.log(8, 2)") == pytest.approx(18000)
+    assert safe_eval("√16") == 4 and safe_eval("3,5*2") == 7
+    assert safe_eval("log2(0)") is None and safe_eval("__import__('os')") is None
+    [c] = check_calculations("C = 2·3000·log2(8) = 18000 bps buldum")
+    assert c.ok and c.computed == 18000
+    [c] = check_calculations("C = 2·3000·8 = 18000 bps")
+    assert not c.ok

@@ -10,6 +10,7 @@ Not: Yalnızca öğrencinin kendi işlemleri denetlenir; doğru formülün seçi
 seçilmediğine dil modeli kaynaklara dayanarak karar verir.
 """
 import ast
+import math
 import operator
 import re
 from dataclasses import dataclass
@@ -21,8 +22,11 @@ _SCI = re.compile(rf"({_NUM})\s*[×x·*]\s*10\s*\^\s*\(?([-+]?\d+)\)?")
 _POW10 = re.compile(r"(?<![\d.])10\s*\^\s*\(?([-+]?\d+)\)?")
 _EXPR_CHARS = r"[\d\s.,+\-*/×x·÷:()^⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]"
 # "<ifade> = <sayı> [birim]"; ifade en az bir işlem içermeli
+# Logaritma/karekök de ifadede geçebilir (Nyquist: 2·B·log2(L), Shannon: B·log2(1+SNR))
+_FUNC = r"(?:log2|log10|log|ln|sqrt|√)"
+_TOK = rf"(?:{_EXPR_CHARS}|{_FUNC})"
 _EQ = re.compile(
-    rf"(?P<expr>\(?\d{_EXPR_CHARS}*?[+\-*/×x·÷^⁰¹²³⁴⁵⁶⁷⁸⁹]{_EXPR_CHARS}*?)\s*=\s*"
+    rf"(?P<expr>(?:\(?\d|{_FUNC}){_TOK}*?[+\-*/×x·÷^⁰¹²³⁴⁵⁶⁷⁸⁹]{_TOK}*?)\s*=\s*"
     rf"(?P<val>-?{_NUM}(?:\s*[×x·*]\s*10\s*\^?\s*[-+]?[\d⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)?)\s*(?P<unit>[A-Za-zµΩ/²]*)")
 
 _PREFIX = {"p": 1e-12, "n": 1e-9, "µ": 1e-6, "u": 1e-6, "m": 1e-3, "c": 1e-2,
@@ -55,7 +59,10 @@ def _normalize(expr: str) -> str:
     e = _SUP_RUN.sub(lambda m: "^" + m.group(0).translate(_SUP), expr)
     e = _SCI.sub(lambda m: f"({m.group(1).replace(',', '.')}e{m.group(2)})", e)
     e = _POW10.sub(lambda m: f"(1e{m.group(1)})", e)
-    e = e.replace(",", ".").replace("×", "*").replace("·", "*").replace("÷", "/").replace(":", "/")
+    e = re.sub(r"√\s*(\d+(?:[.,]\d+)?)", r"sqrt(\1)", e).replace("√", "sqrt").replace("log₂", "log2")
+    # Ondalık virgül (3,5) noktaya çevrilir; "log(8, 2)" gibi fonksiyon argüman ayracı korunur
+    e = re.sub(r"(?<=\d),(?=\d)", ".", e)
+    e = e.replace("×", "*").replace("·", "*").replace("÷", "/").replace(":", "/")
     e = re.sub(r"(?<=[\d)])\s*x\s*(?=[\d(])", "*", e)
     return e.replace("^", "**")
 
@@ -73,7 +80,20 @@ def _eval(node):
         if isinstance(node.op, ast.Pow) and abs(right) > 50:
             raise ValueError("üs çok büyük")
         return _OPS[type(node.op)](left, right)
+    if isinstance(node, ast.Call) and not node.keywords:
+        f = node.func
+        name = f.attr if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) \
+            and f.value.id == "math" else (f.id if isinstance(f, ast.Name) else "")
+        args = [_eval(a) for a in node.args]
+        if name in _FUNCS and len(args) in _FUNCS[name][0]:
+            if any(a <= 0 for a in args) and name != "sqrt" or (name == "sqrt" and args[0] < 0):
+                raise ValueError("tanım dışı")
+            return float(_FUNCS[name][1](*args))
     raise ValueError("desteklenmeyen ifade")
+
+
+_FUNCS = {"log2": ((1,), math.log2), "log10": ((1,), math.log10), "ln": ((1,), math.log),
+          "log": ((1, 2), lambda x, b=10.0: math.log(x, b)), "sqrt": ((1,), math.sqrt)}
 
 
 def safe_eval(expr: str) -> float | None:

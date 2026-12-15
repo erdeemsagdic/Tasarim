@@ -60,7 +60,12 @@ class GeminiWebSearch:
 
 
 _STOP = {"nedir", "ne", "nasıl", "neden", "açıklar", "mısın", "misin", "mi", "mı", "bir", "ve", "ile",
-         "arasındaki", "fark", "farkı", "hakkında", "bilgi", "verir", "anlatır", "lütfen", "bu", "şu"}
+         "arasındaki", "fark", "farkı", "hakkında", "bilgi", "verir", "anlatır", "lütfen", "bu", "şu",
+         # Kullanıcı testi B10: "5G'de kullanılan OFDM nedir?" -> "kullanılan" anahtar kelime sayılınca
+         # OFDM maddesi alaka filtresine takılıyordu. Konu taşımayan sık fiil/sıfatlar atlanır.
+         "kullanılan", "kullanılır", "kullanım", "kullanımı", "olan", "için", "de", "da", "çalışır",
+         "işe", "yarar", "görevi", "nelerdir", "özellikleri", "avantajları", "dezavantajları", "amacı",
+         "nedenle", "örnek", "açıkla", "açıklar", "mısınız", "misiniz", "kısaca", "temel", "genel"}
 
 
 def _stem(w: str) -> str:

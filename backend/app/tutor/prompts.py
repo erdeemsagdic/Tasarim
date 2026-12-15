@@ -105,7 +105,8 @@ REF_SCHEMA = {
 
 REF_SYSTEM = ("Sen bir çözüm anahtarı hazırlayıcısısın. Verilen problemde istenen HER büyüklük için, tüm değerleri "
               "SI temel birimlerine çevirerek (ör. km->m, MB->bit için 8*10**6, ms->s) sonucu veren bir Python "
-              "aritmetik ifadesi yaz. İfadede yalnızca sayılar, + - * / ** ve parantez olsun; sonucu kendin "
+              "aritmetik ifadesi yaz. İfadede yalnızca sayılar, + - * / ** , parantez ve gerekirse log2(), log10(), "
+              "sqrt() olsun; sonucu kendin "
               "hesaplama. 'birim' alanına sonucun SI birimini yaz (s, m, bit, bps, N, J ...). Yalnızca JSON döndür.")
 
 
