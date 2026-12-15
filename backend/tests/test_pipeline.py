@@ -278,3 +278,19 @@ def test_latex_dollar_signs_are_stripped(setup):
     p, _ = setup(["Formüldeki $F$ kuvveti, $m$ kütleyi gösterir. Hangisini biliyorsun?"])
     out = p.respond(inp(Q))
     assert "$" not in out.text and "F kuvveti" in out.text
+
+
+def test_solution_check_without_problem_does_not_invent_error(setup):
+    """Kullanıcı testi B5: problem metni yokken doğru işlem için 'hata' iddiası gösterilmez."""
+    from app.tutor.pipeline import _lacks_problem_statement
+    assert _lacks_problem_statement("C = 2·3000·log2(8) = 18000 bps buldum, doğru mu?")
+    assert not _lacks_problem_statement(
+        "3 kHz bant genişliği ve 8 seviyeli sinyal için Nyquist kapasitesini sordular, "
+        "C = 2·3000·log2(8) = 18000 bps buldum, doğru mu?")
+    raw = ('{"degerlendirme": "İşlemlerin doğru.", "hata": "SNR yerine seviye kullanmışsın", '
+           '"soru": "Problemin verilenlerini yazar mısın?"}')
+    p, llm = setup([raw])
+    out = p.respond(inp("İvme a = 20/5 = 4 m/s2 buldum, doğru mu?"))
+    assert out.intent == "solution_check"
+    assert "Hatanın yeri" not in out.text and "verilenlerini" in out.text
+    assert "problem_bilinmiyor" in llm.calls[0]["messages"][-1]["content"]

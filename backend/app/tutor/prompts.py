@@ -127,6 +127,12 @@ def reference_facts(lines: list[str]) -> str:
             "tamsa tebrik et.\n</sonuc_kontrolu>\n\n")
 
 
+UNKNOWN_PROBLEM_NOTE = (
+    "<problem_bilinmiyor>\nÖğrenci yalnızca hesabını yazdı; hangi problemi çözdüğünü bilmiyorsun. Formül seçimini "
+    "yanlış SAYMA ve başka bir formül (ör. Shannon) varsayma. İşlemler <islem_kontrolu>'ne göre doğruysa bunu "
+    "söyle, \"hata\" alanını boş bırak ve soruda problemin metnini (verilenleri) iste.\n</problem_bilinmiyor>\n\n")
+
+
 def calc_facts(checks) -> str:
     if not checks:
         return ""

@@ -130,3 +130,8 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
 - B3: G. B4: K — sonuç hiç verilmedi, ama sayı içermeyen uzun ısrar mesajı yeni problem sayıldı ve ipucu
   seviyesi 4'ten 1'e düştü. Düzeltildi: sayı içermeyen cevap talebi yeni problem sayılmıyor (test eklendi).
 - Yanıtta `$B$` gibi LaTeX işaretleri görünüyordu; arayüz LaTeX göstermediği için kaldırılıyor (test eklendi).
+- B5: B — Problem metni yazılmadan gönderilen doğru Nyquist hesabı (2·3000·log2(8) = 18000) "Shannon'da SNR
+  kullanılmalı" diye hatalı sayıldı (ilk cümlesi "işlemler doğru" iken). Neden: problem bilinmeden formül
+  seçimi yargılandı. Düzeltildi: aktif problem yoksa ve mesaj yalnızca hesap içeriyorsa formül seçimi
+  yargılanmıyor, "Hatanın yeri" gösterilmiyor, problemin verilenleri isteniyor (test eklendi).
+- B6: G — 2·3000·8 hatası "L ile bit sayısı arasındaki ilişki" diye doğru yerde gösterildi, sonuç verilmedi.

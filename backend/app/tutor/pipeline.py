@@ -30,6 +30,12 @@ from .policy import CoursePolicy
 _log = logging.getLogger("uvicorn.error")
 
 
+def _lacks_problem_statement(message: str) -> bool:
+    """Mesaj yalnızca hesap + "doğru mu?" ise (problemin verilenleri yazılmamışsa) True."""
+    words = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü]{4,}", re.sub(r"\S*[=·*/^]\S*", " ", message))
+    return len(words) < 5
+
+
 class Mode(str, Enum):
     BASELINE = "baseline"
     SOCRATIC = "socratic"
@@ -170,6 +176,7 @@ class TutorPipeline:
         state = inp.hint_state
 
         verdicts: list = []  # çözüm kontrolünde referansla karşılaştırma hükümleri
+        unknown_problem = False  # problem metni olmadan gelen, işlemleri doğru çözüm kontrolü
 
         def done(**kw) -> TurnOutput:
             if verdicts and kw.get("intent") == Intent.SOLUTION_CHECK.value and not all(
@@ -177,6 +184,9 @@ class TutorPipeline:
                 # Doğru/yanlış listesi modelden bağımsız olarak kod tarafından yazılır (sayı içermez)
                 kw["text"] = f"{verdict_block(verdicts)}\n\n{kw['text']}"
             kw["text"] = strip_math(kw["text"])
+            if unknown_problem:  # işlemler doğru ve problem bilinmiyorsa "hata" iddiası gösterilmez
+                kw["text"] = "\n".join(l for l in kw["text"].split("\n") if not l.startswith("📍"))
+                kw["text"] = re.sub(r"\n{3,}", "\n\n", kw["text"]).strip()
             out = TurnOutput(**kw)
             out.latency_ms = int((time.perf_counter() - t0) * 1000)
             lap("denetim_ve_yeniden_uretim" if "yanit_uretimi" in timings else "diger")
@@ -250,12 +260,21 @@ class TutorPipeline:
                 facts += prompts.unit_facts(unit_notes(state.problem_text or inp.message))
             if intent == Intent.SOLUTION_CHECK:
                 # İşlemler modelden bağımsız olarak doğrulanır
-                facts += prompts.calc_facts(check_calculations(inp.message))
-                lap("ipucu_durumu")
-                refs = self._reference(state.problem_text, sources)
-                lap("referans_cozum")
-                verdicts = reference_verdicts(inp.message, refs, state.problem_text)
-                facts += prompts.reference_facts(compare_to_reference(inp.message, refs, state.problem_text))
+                calcs = check_calculations(inp.message)
+                facts += prompts.calc_facts(calcs)
+                if not inp.hint_state.problem_text and _lacks_problem_statement(inp.message):
+                    # Kullanıcı testi B5: problem metni olmadan doğru Nyquist hesabı "Shannon olmalı"
+                    # diye hatalı sayıldı. Problem bilinmiyorsa formül seçimi yargılanmaz,
+                    # referans çözüm de üretilmez (çözülecek problem yok).
+                    facts += prompts.UNKNOWN_PROBLEM_NOTE
+                    unknown_problem = not any(not c.ok for c in calcs)
+                else:
+                    lap("ipucu_durumu")
+                    refs = self._reference(state.problem_text, sources)
+                    lap("referans_cozum")
+                    verdicts = reference_verdicts(inp.message, refs, state.problem_text)
+                    facts += prompts.reference_facts(
+                        compare_to_reference(inp.message, refs, state.problem_text))
         same_problem = intent in (Intent.PROBLEM, Intent.ANSWER_REQUEST) and state.level > 1
         turn = [*history, {"role": "user", "content": prompts.user_turn(
             inp.message, sources, state.problem_text, reminder=reminder, facts=facts,
