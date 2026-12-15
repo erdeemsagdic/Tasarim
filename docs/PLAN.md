@@ -160,3 +160,6 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
   Düzeltildi: log2, log10, log(x, taban), ln, sqrt, √ destekleniyor (test eklendi).
 - Web: Gemini Google arama kotası ücretsiz katmanda doldu (1 saat devre dışı); Vikipedi "kullanılan" gibi
   konu taşımayan kelimeler yüzünden OFDM maddesini alakasız sayıyordu. Durdurma kelimeleri genişletildi.
+- Günlük (2. bakış): referans ham yanıtı `{"nyquist_bit_hizi": {"ifade": "2 * 3000 * (log2(8))", ...}}` —
+  yedek model JSON şemasını yok sayıyor. Ayrıştırıcı bu biçimi de kabul ediyor (test eklendi).
+  Vikipedi: arama yalnızca anahtar kelimelerle, alaka parçacık + girişle birlikte; sonuç yoksa adaylar günlüğe yazılıyor.

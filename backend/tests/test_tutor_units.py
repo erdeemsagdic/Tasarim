@@ -315,3 +315,13 @@ def test_safe_eval_supports_logarithms():
     assert c.ok and c.computed == 18000
     [c] = check_calculations("C = 2·3000·8 = 18000 bps")
     assert not c.ok
+
+
+def test_parse_reference_accepts_keyed_objects():
+    """Kullanıcı testi B5: yedek model şemayı yok sayıp büyüklük adını anahtar yaptı."""
+    from app.tutor.calc import parse_reference, reference_verdicts
+    raw = '{ "nyquist_bit_hizi": { "ifade": "2 * 3000 * (log2(8))", "birim": "bps" } }'
+    [r] = parse_reference(raw)
+    assert r.name == "nyquist bit hizi" and r.value == 18000 and r.unit == "bps"
+    [(_, v)] = reference_verdicts("C = 2·3000·log2(8) = 18000 bps buldum, doğru mu?", [r])
+    assert v == "dogru"

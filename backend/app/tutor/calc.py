@@ -363,7 +363,12 @@ def parse_reference(raw: str) -> list[RefValue]:
         return []
     items = d
     if isinstance(d, dict):
-        items = d.get("sonuclar") or next((v for v in d.values() if isinstance(v, list)), [d])
+        items = d.get("sonuclar") or next((v for v in d.values() if isinstance(v, list)), None)
+        if items is None:
+            # Yedek modeller şemayı yok sayıp {"nyquist_bit_hizi": {"ifade": ..., "birim": ...}} biçiminde
+            # yanıt verebiliyor (kullanıcı testi B5): anahtar büyüklüğün adı sayılır.
+            nested = {k: v for k, v in d.items() if isinstance(v, dict)}
+            items = [{"ad": k.replace("_", " "), **v} for k, v in nested.items()] if nested else [d]
     if not isinstance(items, list):
         return []
     refs = []

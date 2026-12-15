@@ -91,9 +91,10 @@ class WikipediaSearch:
         words = [w for w in re.findall(r"\w+", query.lower()) if w not in _STOP and len(w) > 1]
         if not words:
             return None
+        keys = [w for w in words if len(w) > 2] or words  # "5g" gibi kısa parçalar aramayı daraltmasın
         try:
             r = self._client.get(f"{self.base}/w/api.php", params={
-                "action": "query", "list": "search", "srsearch": " ".join(words[:8]),
+                "action": "query", "list": "search", "srsearch": " ".join(keys[:8]),
                 "srlimit": 5, "format": "json"})
             r.raise_for_status()
             hits = r.json().get("query", {}).get("search", [])
@@ -106,7 +107,9 @@ class WikipediaSearch:
                 if s.status_code != 200:
                     continue
                 d = s.json()
-                if d.get("extract") and _relevant(words, title + " " + d["extract"]):
+                # Maddenin girişinde terim geçmeyebilir ("5G" maddesi OFDM'den sonra bahseder):
+                # alaka, arama parçacığı + giriş birlikte değerlendirilir
+                if d.get("extract") and _relevant(words, title + " " + h.get("snippet", "") + " " + d["extract"]):
                     summaries.append(d["extract"])
                     url = d.get("content_urls", {}).get("desktop", {}).get("page") or \
                         f"{self.base}/wiki/{title.replace(' ', '_')}"
@@ -116,6 +119,8 @@ class WikipediaSearch:
         except (httpx.HTTPError, ValueError, KeyError):
             return None
         if not summaries:
+            _log.info("Vikipedi: '%s' için %d sonuç, hiçbiri alakalı bulunmadı (%s)", " ".join(keys[:8]),
+                      len(hits), ", ".join(h["title"] for h in hits[:5]) or "-")
             return None
         return WebResult(summary="\n\n".join(summaries)[:1500], sources=sources, provider="wikipedia")
 
