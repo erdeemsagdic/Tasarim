@@ -163,3 +163,6 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
 - Günlük (2. bakış): referans ham yanıtı `{"nyquist_bit_hizi": {"ifade": "2 * 3000 * (log2(8))", ...}}` —
   yedek model JSON şemasını yok sayıyor. Ayrıştırıcı bu biçimi de kabul ediyor (test eklendi).
   Vikipedi: arama yalnızca anahtar kelimelerle, alaka parçacık + girişle birlikte; sonuç yoksa adaylar günlüğe yazılıyor.
+- B10 (tekrar): G — Vikipedi kaynakları geldi (IEEE 802.20, WiMAX; OFDM kullanan teknolojiler, madde
+  doğrudan OFDM değil). B5: yanıt doğru ama ✅ satırı hâlâ yok -> ayrıştırıcıya düz "ad: ifade" biçimi
+  eklendi; tutarsız iki referans günlüğe yazılıyor.

@@ -325,3 +325,5 @@ def test_parse_reference_accepts_keyed_objects():
     assert r.name == "nyquist bit hizi" and r.value == 18000 and r.unit == "bps"
     [(_, v)] = reference_verdicts("C = 2·3000·log2(8) = 18000 bps buldum, doğru mu?", [r])
     assert v == "dogru"
+    [r2] = parse_reference('{"nyquist_bit_hizi": "2*3000*log2(8)"}')
+    assert r2.value == 18000

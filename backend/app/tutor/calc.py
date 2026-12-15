@@ -368,7 +368,10 @@ def parse_reference(raw: str) -> list[RefValue]:
             # Yedek modeller şemayı yok sayıp {"nyquist_bit_hizi": {"ifade": ..., "birim": ...}} biçiminde
             # yanıt verebiliyor (kullanıcı testi B5): anahtar büyüklüğün adı sayılır.
             nested = {k: v for k, v in d.items() if isinstance(v, dict)}
-            items = [{"ad": k.replace("_", " "), **v} for k, v in nested.items()] if nested else [d]
+            # {"nyquist_bit_hizi": "2*3000*log2(8)"} biçimi: değer doğrudan ifade
+            flat = {k: v for k, v in d.items() if isinstance(v, str) and safe_eval(v) is not None}
+            items = ([{"ad": k.replace("_", " "), **v} for k, v in nested.items()] if nested else
+                     [{"ad": k.replace("_", " "), "ifade": v} for k, v in flat.items()] if flat else [d])
     if not isinstance(items, list):
         return []
     refs = []

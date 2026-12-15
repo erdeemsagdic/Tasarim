@@ -153,8 +153,12 @@ class TutorPipeline:
             except ProviderError as e:
                 _log.warning("referans çözüm üretilemedi: %s", e)
                 return []
-            if not a:
-                _log.info("referans çözüm ayrıştırılamadı; ham yanıt: %s", fa.result()[:300].replace("\n", " "))
+            for refs_i, fut in ((a, fa), (b, fb)):
+                if not refs_i:
+                    _log.info("referans çözüm ayrıştırılamadı; ham yanıt: %s", fut.result()[:300].replace("\n", " "))
+            if a and b and not consistent_refs(a, b):
+                _log.info("referans çözümler tutarsız: %s / %s", [(r.name, r.value) for r in a],
+                          [(r.name, r.value) for r in b])
             refs = _drop_given(consistent_refs(a, b), problem_text)
             _log.info("referans çözüm: %d büyüklük (%d/%d tutarlı)", len(refs), len(refs), len(a))
             if len(self._ref_cache) > 200:
