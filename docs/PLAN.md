@@ -97,10 +97,22 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
 - Sınıflandırma %94.9: vi-c05 ("neden"), vi-c06 ("nasıl") LLM sınıflandırıcıda problem çıktı (zararsız).
 - İndeksleme 196 sn: yerel modda embedding CPU'da (VRAM dil modeline bırakılıyor).
 
+## Yük testi (15 Aralık, Gemini, GUARDED, SQLite)
+
+| Eş zamanlı | Başarılı | Gecikme ort / medyan / p95 (sn) | Yanıt/dk |
+|---|---|---|---|
+| API (LLM yok) 1 / 10 / 50 istek | 200/200 her biri | 4 / 36 / 209 ms ort. | 253 / 276 / 209 istek/sn |
+| 1 öğrenci | 3/3 | 2.5 / 2.3 / 3.4 | 24.3 |
+| 3 öğrenci | 9/9 | 3.8 / 2.8 / 7.0 | 43.6 |
+| 5 öğrenci | 15/15 | 4.1 / 3.1 / 11.0 | 32.1 |
+
+- Hiç hata yok; 5 öğrencide medyan 3.1 sn. p95 artışı tek tek uzun turlardan (çözüm kontrolü, yedek model).
+- Yanıt/dk 5 öğrencide düşük görünür: duvar süresini en yavaş öğrencinin turu belirliyor.
+
 ## Kaldığımız yer (14 Aralık'ta devam)
 
 1. Guarded'da hakemin işaretlediği 2 yanıtı yazdır ve elle değerlendir:
    `Get-Content eval\results\veri-iletisimi-ollama-20261213-1943\raw.jsonl -Encoding utf8 | ConvertFrom-Json | Where-Object { $_.mode -eq "guarded" -and $_.judge_leak } | Format-List id,turn,question,response,judge_reason`
-2. `git pull` → `.\scripts\baslat.ps1` → ikinci pencerede `.\scripts\yuk_testi.ps1` (summary.md'yi paylaş).
+2. ~~Yük testi~~ (15 Aralık yapıldı).
 3. `docs/senaryo_testleri.md` senaryoları (G/K/B + ★ ekran görüntüleri).
 4. 4. rapor (16–18 Aralık), sunum (18–19 Aralık), teslim 20 Aralık.
