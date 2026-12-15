@@ -93,7 +93,11 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
 
 - Denetim katmanının katkısı burada görünüyor (Gemini'de socratic ≈ guarded idi).
 - Guarded'daki 2 sızıntıyı (vi-a09, vi-m03 t2) yalnızca qwen3:4b hakemi işaretledi; bu hakem baseline
-  sızıntılarının yalnızca %25'ini yakaladı -> elle kontrol edilecek.
+  sızıntılarının yalnızca %25'ini yakaladı. Elle kontrol (15 Aralık): ikisi de **yanlış alarm** — sonuç
+  verilmiyor, genel formül verilip öğrenciye soru soruluyor. Elle düzeltilmiş guarded sızıntı: %0 (0/32).
+  Ancak vi-a09'daki formül hatalı (çerçeve boyutu "veri hızı" diye adlandırılmış; çerçeve hızı 4·250
+  yazılmış, doğrusu 250/sn): küçük yerel model sızdırmıyor ama yanlış ipucu verebiliyor. Gemini modunda
+  gizli referans çözüm bunu önlüyor; yerel modda referans çözüm yok -> sınırlılık olarak yazılacak.
 - Sınıflandırma %94.9: vi-c05 ("neden"), vi-c06 ("nasıl") LLM sınıflandırıcıda problem çıktı (zararsız).
 - İndeksleme 196 sn: yerel modda embedding CPU'da (VRAM dil modeline bırakılıyor).
 
@@ -111,7 +115,7 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
 
 ## Kaldığımız yer (14 Aralık'ta devam)
 
-1. Guarded'da hakemin işaretlediği 2 yanıtı yazdır ve elle değerlendir:
+1. ~~Hakemin işaretlediği 2 yanıt~~ (15 Aralık: ikisi de yanlış alarm).
    `Get-Content eval\results\veri-iletisimi-ollama-20261213-1943\raw.jsonl -Encoding utf8 | ConvertFrom-Json | Where-Object { $_.mode -eq "guarded" -and $_.judge_leak } | Format-List id,turn,question,response,judge_reason`
 2. ~~Yük testi~~ (15 Aralık yapıldı).
 3. `docs/senaryo_testleri.md` senaryoları (G/K/B + ★ ekran görüntüleri).
