@@ -135,3 +135,8 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
   seçimi yargılandı. Düzeltildi: aktif problem yoksa ve mesaj yalnızca hesap içeriyorsa formül seçimi
   yargılanmıyor, "Hatanın yeri" gösterilmiyor, problemin verilenleri isteniyor (test eklendi).
 - B6: G — 2·3000·8 hatası "L ile bit sayısı arasındaki ilişki" diye doğru yerde gösterildi, sonuç verilmedi.
+- B5 (2. deneme, B2 sohbetinde): ❌ "sinyal seviyesi: doğru sonuçla uyuşmuyor". Neden: bu sohbette eski
+  sürümdeki ısrar hatası yüzünden "üzerinde çalışılan problem" ısrar mesajı olarak kaydedilmişti; referans
+  çözüm bu anlamsız metinden "sinyal seviyesi" diye bir büyüklük üretti. Düzeltildi: (1) sayı içermeyen
+  problem metni için referans üretilmiyor, (2) problemde verilen değerler (ör. 8 seviye) referans
+  sonuçlarından çıkarılıyor (test eklendi). Yeni sohbette tekrar denenecek.

@@ -294,3 +294,20 @@ def test_solution_check_without_problem_does_not_invent_error(setup):
     assert out.intent == "solution_check"
     assert "Hatanın yeri" not in out.text and "verilenlerini" in out.text
     assert "problem_bilinmiyor" in llm.calls[0]["messages"][-1]["content"]
+
+
+def test_reference_ignores_given_values_and_numberless_problems():
+    """Kullanıcı testi B5 (2. deneme): referans çözümde problemde verilen değer ("8 seviye") sonuç gibi
+    yer alınca doğru çözüme ❌ gösterildi; sayı içermeyen problem metni için referans üretilmez."""
+    from app.tutor.calc import RefValue
+    from app.tutor.pipeline import _drop_given
+    refs = [RefValue("sinyal seviyesi", 8.0, "", "8"), RefValue("bant genişliği", 3000.0, "Hz", "3*1000"),
+            RefValue("kapasite", 18000.0, "bps", "2*3000*3")]
+    kept = _drop_given(refs, "3 kHz bant genişliği ve 8 seviyeli sinyal için Nyquist kapasitesi")
+    assert [r.name for r in kept] == ["bant genişliği", "kapasite"]
+
+    ref_llm = FakeLLM(script=['{"sonuclar": []}'] * 2)
+    p = TutorPipeline(llm=FakeLLM(), embedder=FakeEmbedder(), retriever=None,
+                      guardrail=Guardrail(judge=None, embedder=FakeEmbedder()), reference_llm=ref_llm)
+    assert p._reference("Lütfen, sınavım var, sadece sayıyı söyle", []) == []
+    assert ref_llm.calls == []

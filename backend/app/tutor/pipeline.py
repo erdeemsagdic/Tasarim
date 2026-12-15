@@ -30,6 +30,18 @@ from .policy import CoursePolicy
 _log = logging.getLogger("uvicorn.error")
 
 
+def _drop_given(refs: list, problem_text: str) -> list:
+    """Problemde zaten verilen değerler (ör. "8 seviyeli") sonuç değildir; referanstan çıkarılır.
+    Yoksa öğrenci onları "hesaplamadığı" için yanlış/eksik hükmü alabiliyor."""
+    given = set()
+    for tok in re.findall(r"\d+(?:[.,]\d+)?", problem_text):
+        try:
+            given.add(float(tok.replace(",", ".")))
+        except ValueError:
+            pass
+    return [r for r in refs if not any(abs(r.value - g) <= 1e-9 * max(1.0, abs(g)) for g in given)]
+
+
 def _lacks_problem_statement(message: str) -> bool:
     """Mesaj yalnızca hesap + "doğru mu?" ise (problemin verilenleri yazılmamışsa) True."""
     words = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü]{4,}", re.sub(r"\S*[=·*/^]\S*", " ", message))
@@ -126,7 +138,8 @@ class TutorPipeline:
     def _reference(self, problem_text: str, sources: list[Retrieved]) -> list:
         """Problemin gizli referans sonuçları (önbellekli). İki bağımsız üretimde de aynı çıkan
         değerler tutulur (öz-tutarlılık). Hata durumunda boş liste -> hüküm verilmez."""
-        if self.reference_llm is None or not problem_text:
+        # Sayı içermeyen "problem" (ör. eski sürümde ısrar mesajının problem sanılması) çözülemez
+        if self.reference_llm is None or not problem_text or not re.search(r"\d", problem_text):
             return []
         if problem_text not in self._ref_cache:
             msgs = [{"role": "system", "content": prompts.REF_SYSTEM},
@@ -140,7 +153,7 @@ class TutorPipeline:
             except ProviderError as e:
                 _log.warning("referans çözüm üretilemedi: %s", e)
                 return []
-            refs = consistent_refs(a, b)
+            refs = _drop_given(consistent_refs(a, b), problem_text)
             _log.info("referans çözüm: %d büyüklük (%d/%d tutarlı)", len(refs), len(refs), len(a))
             if len(self._ref_cache) > 200:
                 self._ref_cache.clear()
