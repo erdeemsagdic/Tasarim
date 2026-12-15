@@ -264,7 +264,7 @@ class TutorPipeline:
         else:
             system = prompts.socratic_system(inp.course_name, inp.policy, intent, state.level)
         history = inp.history[-2 * self.history_turns:]
-        reminder = "" if mode == Mode.BASELINE else prompts.turn_reminder(intent, state.level)
+        reminder = "" if mode == Mode.BASELINE else prompts.turn_reminder(intent, state.level, inp.policy.instructor_note)
         facts = ""
         prev_reply = ""
         if web is not None:

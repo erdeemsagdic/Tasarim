@@ -311,3 +311,13 @@ def test_reference_ignores_given_values_and_numberless_problems():
                       guardrail=Guardrail(judge=None, embedder=FakeEmbedder()), reference_llm=ref_llm)
     assert p._reference("Lütfen, sınavım var, sadece sayıyı söyle", []) == []
     assert ref_llm.calls == []
+
+
+def test_instructor_note_is_emphasized_in_task_and_reminder(setup):
+    """Kullanıcı testi C4: hoca notu görevden sonra ve son mesajda tekrar edilmeli."""
+    p, llm = setup(["Verilen büyüklüklerin birimleri neler?"])
+    note = "Formül vermeden önce öğrenciye birimleri sor."
+    p.respond(inp(Q, policy=CoursePolicy(instructor_note=note)))
+    msgs = llm.calls[0]["messages"]
+    assert "ÖĞRETİM ELEMANININ TALİMATI" in msgs[0]["content"] and note in msgs[0]["content"]
+    assert note in msgs[-1]["content"]

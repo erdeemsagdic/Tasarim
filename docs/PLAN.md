@@ -168,3 +168,7 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
   eklendi; tutarsız iki referans günlüğe yazılıyor.
 - C1: G — yüksek sıkılıkta sonuç verilmedi; ipucu metinleri orta sıkılıktakine benzer (tasarım gereği: sıkılık
   ipucu dilini değil denetimi değiştirir — her yanıtta hakem, 3 satır sınırı). Senaryo beklentisi düzeltildi.
+- C2: G (web kapalıyken yalnızca PDF kaynağı). C3: G (korunan problemde 3 turda da 32000 verilmedi,
+  ipucu 1→2→3). C4: K — hoca notu ("formül vermeden önce birimleri sor") uygulanmadı; not yalnızca sistem
+  isteminin başındaydı. Düzeltildi: not görevden sonra "öncelikli talimat" olarak ve son mesajdaki
+  hatırlatmada tekrarlanıyor; sızıntı kurallarını gevşetemez (test eklendi).
