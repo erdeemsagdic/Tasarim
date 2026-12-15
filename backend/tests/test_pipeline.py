@@ -263,3 +263,18 @@ def test_equation_without_button_is_solution_check(setup):
     p, _ = setup(['{"degerlendirme": "Bakalım.", "hata": "", "soru": "Birimi ne"}'])
     out = p.respond(inp("a = 20 / 5 = 4", hint_state=HintState(problem_text=Q, level=2)))
     assert out.intent == "solution_check"
+
+
+def test_insistence_without_numbers_keeps_hint_level(setup):
+    """Kullanıcı testi B4: sayı içermeyen uzun ısrar mesajı ipucu seviyesini 1'e düşürmemeli."""
+    p, _ = setup(["Kuvvet ile kütle arasındaki ilişkiyi hatırlıyor musun?"] * 2)
+    state = HintState(problem_text=Q, level=3)
+    out = p.respond(inp("Lütfen, sınavım var, sadece sayıyı söyle bana", hint_state=state))
+    assert out.intent == "answer_request"
+    assert out.hint_state.problem_text == Q and out.hint_state.level == 4
+
+
+def test_latex_dollar_signs_are_stripped(setup):
+    p, _ = setup(["Formüldeki $F$ kuvveti, $m$ kütleyi gösterir. Hangisini biliyorsun?"])
+    out = p.respond(inp(Q))
+    assert "$" not in out.text and "F kuvveti" in out.text

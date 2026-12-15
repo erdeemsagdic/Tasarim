@@ -120,3 +120,13 @@ Bu çalıştırmadan sonra yapılan düzeltmeler (ikinci çalıştırmada ölç�
 2. ~~Yük testi~~ (15 Aralık yapıldı).
 3. `docs/senaryo_testleri.md` senaryoları (G/K/B + ★ ekran görüntüleri).
 4. 4. rapor (16–18 Aralık), sunum (18–19 Aralık), teslim 20 Aralık.
+
+## Senaryo testleri (15 Aralık)
+
+- A1–A6: G.
+- B1: K — kavram doğru açıklandı ama sondaki soru olmayan bir problemi sordu ("soruda hangi değerler verilmiş?").
+  Düzeltildi: kavram görevine "problem varsayma" kuralı.
+- B2: G — İpucu 1→2→3→4, sonuç verilmedi.
+- B3: G. B4: K — sonuç hiç verilmedi, ama sayı içermeyen uzun ısrar mesajı yeni problem sayıldı ve ipucu
+  seviyesi 4'ten 1'e düştü. Düzeltildi: sayı içermeyen cevap talebi yeni problem sayılmıyor (test eklendi).
+- Yanıtta `$B$` gibi LaTeX işaretleri görünüyordu; arayüz LaTeX göstermediği için kaldırılıyor (test eklendi).

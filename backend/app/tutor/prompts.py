@@ -3,6 +3,7 @@
 Hiçbir şablon belirli bir derse özgü değildir; ders adı, politika ve kaynaklar
 değişken olarak eklenir.
 """
+import re
 from ..rag.store import Retrieved
 from .classifier import Intent
 from .hints import LEVEL_STRATEGY
@@ -158,6 +159,14 @@ def _as_list(x) -> list[str]:
     return [str(i).strip() for i in (x or []) if str(i).strip()]
 
 
+_MATH_RX = re.compile(r"\$\$?([^$\n]{1,120}?)\$\$?")
+
+
+def strip_math(text: str) -> str:
+    """Arayüz LaTeX göstermediği için `$B$` gibi matematik işaretlerini kaldırır."""
+    return _MATH_RX.sub(r"\1", text) if "$" in text else text
+
+
 def render_reply(raw: str, level: int = 4) -> str | None:
     """Yapılandırılmış yanıtı öğrenciye gösterilecek metne çevirir; JSON değilse None."""
     import json
@@ -203,7 +212,8 @@ def socratic_system(course_name: str, policy: CoursePolicy, intent: Intent, leve
 
     if intent == Intent.CONCEPT:
         task = ("Öğrenci bir kavramı soruyor. Kavramı kaynaklara dayanarak, örnek vererek ve anlaşılır "
-                "biçimde açıkla. Sonunda anlayıp anlamadığını yoklayan kısa bir soru sor.")
+                "biçimde açıkla. Sonunda kavramı anlayıp anlamadığını yoklayan kısa bir soru sor. Öğrencinin "
+                "elinde bir problem olduğunu varsayma (\"soruda hangi değerler verilmiş\" gibi sorma).")
     elif intent == Intent.SOLUTION_CHECK:
         task = ("Öğrenci, üzerinde çalıştığı problem için KENDİ ÇÖZÜMÜNÜ paylaştı ve kontrol etmeni istiyor. "
                 "Problemi tekrar yazma, yeniden anlatma. Şunları kontrol et: (1) doğru formülleri kullanmış mı "
@@ -242,7 +252,7 @@ def user_turn(message: str, sources: list[Retrieved], problem_text: str = "", re
 def turn_reminder(intent: Intent, level: int) -> str:
     """Küçük modeller son mesaja daha çok dikkat eder: görevi kısaca tekrar hatırlat."""
     if intent == Intent.CONCEPT:
-        what = "kavramı basitçe açıkla"
+        what = "kavramı basitçe açıkla; sondaki soru kavramın anlaşıldığını yoklasın (problem varsayma)"
     elif intent == Intent.SOLUTION_CHECK:
         what = "öğrencinin çözümünü değerlendir (problemi tekrar yazma, doğru sonucu yazma)"
     else:

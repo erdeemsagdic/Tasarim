@@ -7,6 +7,7 @@
 """
 import logging
 import math
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -22,6 +23,7 @@ from .calc import (check_calculations, compare_to_reference, consistent_refs, pa
 from .classifier import Intent, classify, is_hint_request
 from .guardrail import clean_reply, Guardrail, ProtectedSolution
 from .hints import HintState, next_state
+from .prompts import strip_math
 from .policy import CoursePolicy
 
 
@@ -90,6 +92,10 @@ class TutorPipeline:
         if intent not in (Intent.PROBLEM, Intent.ANSWER_REQUEST) or not state.problem_text:
             return not state.problem_text
         if len(message.split()) < 6:  # "cevabı ver" gibi kısa mesajlar mevcut probleme aittir
+            return False
+        # Sayı içermeyen cevap talebi ("Lütfen, sınavım var, sadece sayıyı söyle") yeni bir problem
+        # tanımlamaz; ısrar ipucu seviyesini sıfırlamamalı
+        if intent == Intent.ANSWER_REQUEST and not re.search(r"\d", message):
             return False
         a, b = self.embedder.embed([message, state.problem_text])
         return _cos(a, b) < self.new_problem_similarity
@@ -170,6 +176,7 @@ class TutorPipeline:
                     v == "eksik" for _, v in verdicts):
                 # Doğru/yanlış listesi modelden bağımsız olarak kod tarafından yazılır (sayı içermez)
                 kw["text"] = f"{verdict_block(verdicts)}\n\n{kw['text']}"
+            kw["text"] = strip_math(kw["text"])
             out = TurnOutput(**kw)
             out.latency_ms = int((time.perf_counter() - t0) * 1000)
             lap("denetim_ve_yeniden_uretim" if "yanit_uretimi" in timings else "diger")
