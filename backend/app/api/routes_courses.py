@@ -4,8 +4,8 @@ import secrets
 import uuid
 from pathlib import Path
 
-from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile,
-                     status)
+from fastapi import (APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request,
+                     UploadFile, status)
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -52,9 +52,13 @@ def create_course(body: CourseIn, user: User = Depends(require_instructor), db: 
 
 
 @router.post("/courses/join", response_model=CourseOut)
-def join_course(body: JoinIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def join_course(body: JoinIn, request: Request, user: User = Depends(current_user),
+                db: Session = Depends(get_db)):
+    limiter, key = request.app.state.join_limiter, f"user:{user.id}"
+    limiter.check(key)  # katılım kodu tahminine karşı
     c = db.scalar(select(Course).where(Course.join_code == body.join_code.strip().upper()))
     if not c:
+        limiter.fail(key)
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Bu katılım koduna ait ders bulunamadı.")
     if c.instructor_id != user.id and not db.scalar(select(Enrollment.id).where(
             Enrollment.user_id == user.id, Enrollment.course_id == c.id)):

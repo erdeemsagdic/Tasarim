@@ -1,6 +1,6 @@
 import hmac
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -29,11 +29,17 @@ def register(body: RegisterIn, db: Session = Depends(get_db), svc: Services = De
 
 
 @router.post("/login", response_model=TokenOut)
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db),
+def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db),
           svc: Services = Depends(get_services)):
-    user = db.scalar(select(User).where(User.email == form.username.strip().lower()))
+    email = form.username.strip().lower()
+    key = f"{request.client.host if request.client else '-'}|{email}"
+    limiter = request.app.state.login_limiter
+    limiter.check(key)
+    user = db.scalar(select(User).where(User.email == email))
     if not user or not verify_password(form.password, user.password_hash):
+        limiter.fail(key)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-posta veya parola hatalı.")
+    limiter.reset(key)
     return TokenOut(access_token=create_token(user.id, svc.settings.jwt_secret,
                                               svc.settings.jwt_expire_minutes))
 

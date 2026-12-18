@@ -67,6 +67,11 @@ class Settings(BaseSettings):
     # Öğretim elemanı hesabı açmak için gereken davet kodu (herkes hoca olarak kaydolamasın)
     instructor_code: str = "HOCA-2026"
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # Kaba kuvvet denemelerine karşı sınırlar (sızma testi bulgusu): pencere içinde bu kadar hatalı
+    # denemeden sonra 429 döner
+    login_max_failures: int = 5      # aynı IP + e-posta için
+    join_max_failures: int = 10      # aynı kullanıcı için hatalı katılım kodu
+    attempt_window_s: int = 900      # 15 dakika
 
     @property
     def chroma_dir(self) -> str:

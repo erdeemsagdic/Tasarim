@@ -135,3 +135,39 @@ def test_off_topic_turns_are_left_out_of_history():
             M(role="assistant", content="CRC bir hata denetimidir. Anladın mı?", intent="concept")]
     assert _tutor_history(msgs) == [{"role": "user", "content": "CRC nedir?"},
                                     {"role": "assistant", "content": "CRC bir hata denetimidir. Anladın mı?"}]
+
+
+def test_brute_force_limits_and_security_headers(ctx):
+    """Sızma testi bulguları: parola ve katılım kodu tahmini sınırsızdı; güvenlik başlıkları eksikti."""
+    client, _ = ctx
+    assert register(client, "ogr@uni.edu").status_code == 201
+    for _ in range(5):
+        r = client.post("/api/auth/login", data={"username": "ogr@uni.edu", "password": "yanlis"})
+        assert r.status_code == 401
+    r = client.post("/api/auth/login", data={"username": "ogr@uni.edu", "password": "parola123"})
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0  # doğru parola da bekletilir
+    # Başka bir hesap etkilenmez; başarılı giriş sayacı sıfırlar
+    assert register(client, "diger@uni.edu").status_code == 201
+    client.post("/api/auth/login", data={"username": "diger@uni.edu", "password": "yanlis"})
+    h = login(client, "diger@uni.edu")
+    for _ in range(10):
+        assert client.post("/api/courses/join", json={"join_code": "ZZZZZZ"}, headers=h).status_code == 404
+    assert client.post("/api/courses/join", json={"join_code": "ZZZZZZ"}, headers=h).status_code == 429
+    r = client.get("/api/courses", headers=h)
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert r.headers["X-Frame-Options"] == "DENY"
+
+
+def test_attempt_limiter_window():
+    from app.api.ratelimit import AttemptLimiter
+    from fastapi import HTTPException
+    now = [0.0]
+    lim = AttemptLimiter(2, 60, clock=lambda: now[0])
+    lim.fail("k"); lim.fail("k")
+    with pytest.raises(HTTPException) as e:
+        lim.check("k")
+    assert e.value.status_code == 429
+    now[0] = 61.0  # pencere geçince yeniden denenebilir
+    lim.check("k")
+    lim.fail("k"); lim.reset("k"); lim.fail("k")
+    lim.check("k")

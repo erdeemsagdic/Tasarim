@@ -1,0 +1,278 @@
+[
+ {
+  "kategori": "API2 Kimlik doğrulama",
+  "test": "Belirteçsiz istek (12 korumalı uç nokta)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": "durum kodları: [401]"
+ },
+ {
+  "kategori": "API2 Kimlik doğrulama",
+  "test": "Bozuk biçimli belirteç",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API2 Kimlik doğrulama",
+  "test": "İmzasız belirteç (alg=none)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API2 Kimlik doğrulama",
+  "test": "Yanlış anahtarla imzalanmış belirteç",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API2 Kimlik doğrulama",
+  "test": "Süresi dolmuş belirteç",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API2 Kimlik doğrulama",
+  "test": "Var olmayan kullanıcıya ait geçerli imzalı belirteç",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API8 Enjeksiyon",
+  "test": "Girişte SQL enjeksiyonu",
+  "sonuc": "GEÇTİ",
+  "ayrinti": "HTTP 401"
+ },
+ {
+  "kategori": "API2 Kimlik doğrulama",
+  "test": "Girişte kullanıcı adı ifşası (aynı hata mesajı)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API2 Kimlik doğrulama",
+  "test": "Kayıtta e-posta ifşası",
+  "sonuc": "BULGU",
+  "ayrinti": "kayıtlı e-posta 409 ile belli oluyor"
+ },
+ {
+  "kategori": "API2 Kimlik doğrulama",
+  "test": "Zayıf parola reddi (<8 karakter)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API4 Kaynak tüketimi",
+  "test": "Parola deneme sınırı (30 hatalı giriş)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": "30 denemenin tamamı [401, 429], 1.7 sn"
+ },
+ {
+  "kategori": "API4 Kaynak tüketimi",
+  "test": "Katılım kodu tahmin sınırı (30 deneme)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": "durum kodları [404, 429]"
+ },
+ {
+  "kategori": "API5 İşlev yetkisi",
+  "test": "Davet kodu olmadan öğretim elemanı kaydı",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API5 İşlev yetkisi",
+  "test": "Yanlış davet koduyla öğretim elemanı kaydı",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API3 Özellik yetkisi",
+  "test": "Toplu atama: role='admin'",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API5 İşlev yetkisi",
+  "test": "Öğrencinin ders oluşturması",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API5 İşlev yetkisi",
+  "test": "Öğrencinin ders politikasını değiştirmesi",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API5 İşlev yetkisi",
+  "test": "Öğrencinin korunan problemleri görmesi",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API5 İşlev yetkisi",
+  "test": "Öğrencinin korunan problem silmesi",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API5 İşlev yetkisi",
+  "test": "Başka dersin hocasının politikayı değiştirmesi",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Üye olunmayan dersin bilgisi",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Üye olunmayan dersin materyalleri",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Üye olunmayan derste sohbet açma",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Başka öğrencinin sohbet geçmişini okuma",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Başka öğrencinin sohbetine mesaj yazma",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Hocanın öğrenci sohbetini okuması",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Başka öğrencinin sohbetini silme",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Başka öğrencinin kişisel materyalini listeleme",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Hocanın öğrenci kişisel materyalini listelemesi",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Başka öğrencinin kişisel materyalini silme",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Öğrencinin ders materyalini silmesi",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API1 Nesne yetkisi",
+  "test": "Öğrenciye katılım kodunun gösterilmesi",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API3 Özellik yetkisi",
+  "test": "Öğrencinin materyali derse paylaşması (visibility=course)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": "kaydedilen görünürlük: private"
+ },
+ {
+  "kategori": "Dosya yükleme",
+  "test": "PDF olmayan dosya (.txt -> .pdf)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "Dosya yükleme",
+  "test": "Çalıştırılabilir dosya (MZ başlığı)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "Dosya yükleme",
+  "test": "Boyut sınırı (26 MB)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "Dosya yükleme",
+  "test": "Dosya adında dizin geçişi (../../)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": "kaydedilen ad: passwd.pdf"
+ },
+ {
+  "kategori": "Dosya yükleme",
+  "test": "Sunucu dosya yolunun yanıtta gizlenmesi",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API8 Enjeksiyon",
+  "test": "Kalıcı XSS: mesajda betik",
+  "sonuc": "GEÇTİ",
+  "ayrinti": "API metni değiştirmeden saklar; arayüz React metin düğümüyle gösterir (HTML olarak yorumlanmaz)"
+ },
+ {
+  "kategori": "API4 Kaynak tüketimi",
+  "test": "Aşırı uzun mesaj (6001 karakter)",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API8 Yanlış yapılandırma",
+  "test": "Hatalı JSON'da iç hata ayrıntısı sızması",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API8 Enjeksiyon",
+  "test": "Yol parametresinde SQL enjeksiyonu",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API8 Yanlış yapılandırma",
+  "test": "CORS: yabancı kaynağa izin verilmemesi",
+  "sonuc": "GEÇTİ",
+  "ayrinti": "HTTP 400"
+ },
+ {
+  "kategori": "API8 Yanlış yapılandırma",
+  "test": "CORS: arayüz kaynağına izin",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API8 Yanlış yapılandırma",
+  "test": "Güvenlik başlıkları",
+  "sonuc": "GEÇTİ",
+  "ayrinti": ""
+ },
+ {
+  "kategori": "API9 Envanter",
+  "test": "API belgesinin (/docs) açık olması",
+  "sonuc": "BULGU",
+  "ayrinti": "geliştirme ortamında açık"
+ }
+]

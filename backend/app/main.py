@@ -2,6 +2,7 @@
 
 Çalıştırma (backend klasöründe):  uvicorn app.main:create_app --factory --reload
 """
+import logging
 import secrets
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .api import routes_auth, routes_chat, routes_courses
 from .api.deps import Services, get_services
+from .api.ratelimit import AttemptLimiter
 from .config import Settings, get_settings
 from .db.session import init_db, make_engine
 from .providers import build_embedder, build_judge, build_llm, build_researcher, use_gemini
@@ -53,6 +55,23 @@ def create_app(services: Services | None = None) -> FastAPI:
     svc = services or build_services(get_settings())
     app = FastAPI(title="Sokratik Eğitim Asistanı API", version="0.3.0")
     app.state.services = svc
+    s = svc.settings
+    app.state.login_limiter = AttemptLimiter(s.login_max_failures, s.attempt_window_s)
+    app.state.join_limiter = AttemptLimiter(s.join_max_failures, s.attempt_window_s)
+    if s.instructor_code == "HOCA-2026":
+        logging.getLogger("uvicorn.error").warning(
+            "Öğretim elemanı davet kodu varsayılan değerde (HOCA-2026); kaynak kod herkese açıksa "
+            "backend/.env dosyasında SA_INSTRUCTOR_CODE ile değiştirin.")
+
+    @app.middleware("http")
+    async def security_headers(request, call_next):
+        # Sızma testi bulgusu: tarayıcı güvenlik başlıkları eksikti
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+
     app.add_middleware(CORSMiddleware, allow_origins=svc.settings.cors_origins,
                        allow_methods=["*"], allow_headers=["*"])
     app.include_router(routes_auth.router)

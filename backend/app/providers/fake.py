@@ -25,7 +25,7 @@ class FakeEmbedder:
         for t in texts:
             v = [0.0] * self.dim
             for tok in _TOKEN.findall(t):
-                h = int(hashlib.md5(_stem(tok).encode()).hexdigest(), 16)
+                h = int(hashlib.md5(_stem(tok).encode(), usedforsecurity=False).hexdigest(), 16)
                 v[h % self.dim] += 1.0
             n = math.sqrt(sum(x * x for x in v)) or 1.0
             vecs.append([x / n for x in v])
